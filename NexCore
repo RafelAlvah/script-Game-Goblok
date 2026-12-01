@@ -238,24 +238,27 @@ local flyGridButton = addFeatureButton("Fly", 1)
 local GITHUB_ICON_ID = ""
 
 local githubButton = make("TextButton", {
-	Size = UDim2.new(0, 160, 0, 26),
-	Position = UDim2.new(1, -170, 1, -34),
+	AnchorPoint = Vector2.new(0.5, 1),
+	Size = UDim2.new(0, 176, 0, 28),
+	Position = UDim2.new(0.5, 0, 1, -8),
 	BackgroundColor3 = COLORS.button,
 	Text = "GitHub: rafelAlvah",
 	TextColor3 = COLORS.text,
 	Font = Enum.Font.SourceSansBold,
 	TextSize = 14,
+	TextXAlignment = Enum.TextXAlignment.Left,
 }, contentFrame)
-corner(githubButton, 6)
-make("UIPadding", { PaddingLeft = UDim.new(0, 22) }, githubButton)
+corner(githubButton, 8)
+make("UIPadding", { PaddingLeft = UDim.new(0, 38) }, githubButton)
 
 local ghIcon = make("Frame", {
-	Size = UDim2.new(0, 18, 0, 18),
-	Position = UDim2.new(0, 6, 0.5, -9),
+	Size = UDim2.new(0, 20, 0, 20),
+	Position = UDim2.new(0, -30, 0.5, -10),
 	BackgroundColor3 = Color3.fromRGB(255, 255, 255),
 	ZIndex = 3,
 }, githubButton)
-corner(ghIcon, 9)
+corner(ghIcon, 10)
+
 if GITHUB_ICON_ID ~= "" then
 	ghIcon.BackgroundTransparency = 1
 	make("ImageLabel", {
@@ -265,14 +268,32 @@ if GITHUB_ICON_ID ~= "" then
 		ZIndex = 4,
 	}, ghIcon)
 else
-	make("TextLabel", {
-		Size = UDim2.new(1, 0, 1, 0),
-		BackgroundTransparency = 1,
-		Text = "🐙",
-		TextSize = 12,
-		TextColor3 = Color3.fromRGB(20, 20, 20),
-		ZIndex = 4,
-	}, ghIcon)
+	local ink = Color3.fromRGB(22, 22, 22)
+	local function part(size, pos, radius, rotation)
+		local f = make("Frame", {
+			Size = size,
+			Position = pos,
+			BackgroundColor3 = ink,
+			BorderSizePixel = 0,
+			Rotation = rotation or 0,
+			ZIndex = 4,
+		}, ghIcon)
+		if radius then corner(f, radius) end
+		return f
+	end
+	part(UDim2.new(0, 6, 0, 6), UDim2.new(0, 3, 0, 2), 1, 45)
+	part(UDim2.new(0, 6, 0, 6), UDim2.new(0, 11, 0, 2), 1, 45)
+	part(UDim2.new(0, 14, 0, 12), UDim2.new(0, 3, 0, 6), 6)
+	local eyeColor = Color3.fromRGB(255, 255, 255)
+	for _, x in ipairs({ 6, 11 }) do
+		make("Frame", {
+			Size = UDim2.new(0, 3, 0, 3),
+			Position = UDim2.new(0, x, 0, 10),
+			BackgroundColor3 = eyeColor,
+			BorderSizePixel = 0,
+			ZIndex = 5,
+		}, ghIcon)
+	end
 end
 
 githubButton.MouseButton1Click:Connect(function()
@@ -1076,7 +1097,197 @@ brightButton.MouseButton1Click:Connect(function()
 	showNotification("Brightness: ON")
 end)
 
+local godOn = false
+local godConn
+local godHealthConn
+local godHum
+local godGuard
+local godButton = addFeatureButton("God Mode", 6, grid)
+
+local function removeGodGuard()
+	if godGuard then
+		godGuard:Destroy()
+		godGuard = nil
+	end
+end
+
+local function bindGodHumanoid(hum)
+	if godHealthConn then godHealthConn:Disconnect() godHealthConn = nil end
+	godHum = hum
+	if not hum then return end
+	pcall(function()
+		hum:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
+	end)
+	godHealthConn = hum.HealthChanged:Connect(function(h)
+		if godOn and h < hum.MaxHealth then
+			hum.Health = hum.MaxHealth
+		end
+	end)
+	hum.Health = hum.MaxHealth
+end
+
+local function stopGod()
+	godOn = false
+	if godConn then godConn:Disconnect() godConn = nil end
+	if godHealthConn then godHealthConn:Disconnect() godHealthConn = nil end
+	if godHum and godHum.Parent then
+		pcall(function()
+			godHum:SetStateEnabled(Enum.HumanoidStateType.Dead, true)
+		end)
+	end
+	godHum = nil
+	removeGodGuard()
+	setActive(godButton, false)
+end
+
+godButton.MouseButton1Click:Connect(function()
+	if godOn then
+		stopGod()
+		showNotification("God Mode: OFF")
+		return
+	end
+	godOn = true
+	local _, hum = getParts()
+	bindGodHumanoid(hum)
+
+	godConn = RunService.Heartbeat:Connect(function()
+		local _, h, root = getParts()
+		if not (h and root) then return end
+
+		if h ~= godHum then
+			bindGodHumanoid(h)
+		end
+		if h.Health < h.MaxHealth then
+			h.Health = h.MaxHealth
+		end
+
+		local limit = workspace.FallenPartsDestroyHeight + 100
+		if root.Position.Y <= limit and not Fly.enabled then
+			if not godGuard or godGuard.Parent ~= root then
+				removeGodGuard()
+				godGuard = make("BodyVelocity", {
+					MaxForce = Vector3.new(0, 9e9, 0),
+					Velocity = Vector3.zero,
+				}, root)
+			end
+			local v = root.AssemblyLinearVelocity
+			if v.Y < 0 then
+				root.AssemblyLinearVelocity = Vector3.new(v.X, 0, v.Z)
+			end
+		elseif godGuard then
+			removeGodGuard()
+		end
+	end)
+
+	setActive(godButton, true)
+	showNotification("God Mode: ON")
+end)
+
+local lagOn = false
+local lagConn
+local lagSaved = setmetatable({}, { __mode = "k" })
+local lagLighting
+local lagToken
+local lagButton = addFeatureButton("Reduce Lag", 4, eyeGrid)
+
+local LAG_EFFECTS = {
+	ParticleEmitter = true,
+	Trail = true,
+	Beam = true,
+	Smoke = true,
+	Fire = true,
+	Sparkles = true,
+}
+
+local LAG_POST = {
+	BloomEffect = true,
+	BlurEffect = true,
+	SunRaysEffect = true,
+	DepthOfFieldEffect = true,
+}
+
+local function lagApply(inst)
+	if inst:IsA("BasePart") then
+		if not lagSaved[inst] then
+			lagSaved[inst] = {
+				Material = inst.Material,
+				Reflectance = inst.Reflectance,
+				CastShadow = inst.CastShadow,
+			}
+		end
+		inst.Material = Enum.Material.SmoothPlastic
+		inst.Reflectance = 0
+		inst.CastShadow = false
+	elseif LAG_EFFECTS[inst.ClassName] or LAG_POST[inst.ClassName] then
+		if lagSaved[inst] == nil then
+			lagSaved[inst] = { Enabled = inst.Enabled }
+		end
+		inst.Enabled = false
+	end
+end
+
+local function stopLag()
+	lagOn = false
+	lagToken = nil
+	if lagConn then lagConn:Disconnect() lagConn = nil end
+	for inst, data in pairs(lagSaved) do
+		if inst.Parent then
+			for k, v in pairs(data) do
+				pcall(function() inst[k] = v end)
+			end
+		end
+		lagSaved[inst] = nil
+	end
+	if lagLighting then
+		pcall(function()
+			Lighting.GlobalShadows = lagLighting.shadows
+			settings().Rendering.QualityLevel = lagLighting.quality
+		end)
+		lagLighting = nil
+	end
+	setActive(lagButton, false)
+end
+
+lagButton.MouseButton1Click:Connect(function()
+	if lagOn then
+		stopLag()
+		showNotification("Reduce Lag: OFF")
+		return
+	end
+	lagOn = true
+	lagLighting = { shadows = Lighting.GlobalShadows, quality = 1 }
+	pcall(function()
+		lagLighting.quality = settings().Rendering.QualityLevel
+		settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
+	end)
+	Lighting.GlobalShadows = false
+
+	for _, child in ipairs(Lighting:GetChildren()) do
+		lagApply(child)
+	end
+
+	lagConn = workspace.DescendantAdded:Connect(function(d)
+		lagApply(d)
+	end)
+
+	local token = {}
+	lagToken = token
+	task.spawn(function()
+		local all = workspace:GetDescendants()
+		for i, d in ipairs(all) do
+			if lagToken ~= token then return end
+			lagApply(d)
+			if i % 1500 == 0 then task.wait() end
+		end
+	end)
+
+	setActive(lagButton, true)
+	showNotification("Reduce Lag: ON")
+end)
+
 closeButton.MouseButton1Click:Connect(function()
+	stopGod()
+	stopLag()
 	PlayerEsp.stop()
 	NpcEsp.stop()
 	stopBright()
