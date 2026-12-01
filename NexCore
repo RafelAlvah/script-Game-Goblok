@@ -39,6 +39,8 @@ local COLORS = {
 local screenGui = make("ScreenGui", {
 	Name = "NexCoreGUI",
 	ResetOnSpawn = false,
+	DisplayOrder = 2147483647,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 }, playerGui)
 
 local notification = make("TextLabel", {
@@ -68,7 +70,7 @@ local function showNotification(text)
 	end)
 end
 
-local MAIN_W, MAIN_H = 380, 240
+local MAIN_W, MAIN_H = 380, 260
 
 local mainFrame = make("Frame", {
 	Size = UDim2.new(0, MAIN_W, 0, MAIN_H),
@@ -152,6 +154,15 @@ local serverButton = make("TextButton", {
 }, sidebar)
 corner(serverButton, 6)
 
+local exploitButton = make("TextButton", {
+	Size = UDim2.new(0, 36, 0, 36),
+	Position = UDim2.new(0, 4, 0, 124),
+	BackgroundColor3 = COLORS.button,
+	Text = "",
+	AutoButtonColor = true,
+}, sidebar)
+corner(exploitButton, 6)
+
 local function iconPart(parent, size, pos, color, radius, rotation)
 	local f = make("Frame", {
 		Size = size,
@@ -176,6 +187,17 @@ do
 	iconPart(eyeButton, UDim2.new(0, 24, 0, 13), UDim2.new(0, 6, 0, 11), ICON_WHITE, 7)
 	iconPart(eyeButton, UDim2.new(0, 11, 0, 11), UDim2.new(0, 12, 0, 12), ICON_DARK, 6)
 	iconPart(eyeButton, UDim2.new(0, 4, 0, 4), UDim2.new(0, 16, 0, 16), ICON_WHITE, 2)
+
+	local skullRed = Color3.fromRGB(230, 50, 50)
+	local skullDark = Color3.fromRGB(30, 30, 30)
+	iconPart(exploitButton, UDim2.new(0, 22, 0, 18), UDim2.new(0, 7, 0, 5), skullRed, 9)
+	iconPart(exploitButton, UDim2.new(0, 12, 0, 9), UDim2.new(0, 12, 0, 18), skullRed, 3)
+	iconPart(exploitButton, UDim2.new(0, 5, 0, 5), UDim2.new(0, 10, 0, 12), skullDark, 3)
+	iconPart(exploitButton, UDim2.new(0, 5, 0, 5), UDim2.new(0, 21, 0, 12), skullDark, 3)
+	iconPart(exploitButton, UDim2.new(0, 3, 0, 3), UDim2.new(0, 16.5, 0, 17), skullDark, 1)
+	iconPart(exploitButton, UDim2.new(0, 1, 0, 5), UDim2.new(0, 15, 0, 22), skullDark)
+	iconPart(exploitButton, UDim2.new(0, 1, 0, 5), UDim2.new(0, 18, 0, 22), skullDark)
+	iconPart(exploitButton, UDim2.new(0, 1, 0, 5), UDim2.new(0, 21, 0, 22), skullDark)
 
 	for i = 0, 2 do
 		local y = 7 + i * 9
@@ -204,6 +226,12 @@ local eyePage = make("Frame", {
 }, contentFrame)
 
 local serverPage = make("Frame", {
+	Size = UDim2.new(1, 0, 1, 0),
+	BackgroundTransparency = 1,
+	Visible = false,
+}, contentFrame)
+
+local exploitPage = make("Frame", {
 	Size = UDim2.new(1, 0, 1, 0),
 	BackgroundTransparency = 1,
 	Visible = false,
@@ -239,6 +267,7 @@ end
 pageLabel("Welcome back, " .. player.DisplayName, homePage)
 pageLabel("Visual", eyePage)
 pageLabel("Server", serverPage)
+pageLabel("Exploit", exploitPage)
 
 local grid = pageGrid(homePage)
 local eyeGrid = pageGrid(eyePage)
@@ -248,13 +277,16 @@ local function showPage(name)
 	homePage.Visible = (name == "home")
 	eyePage.Visible = (name == "eye")
 	serverPage.Visible = (name == "server")
+	exploitPage.Visible = (name == "exploit")
 	homeButton.BackgroundColor3 = (name == "home") and COLORS.buttonActive or COLORS.button
 	eyeButton.BackgroundColor3 = (name == "eye") and COLORS.buttonActive or COLORS.button
 	serverButton.BackgroundColor3 = (name == "server") and COLORS.buttonActive or COLORS.button
+	exploitButton.BackgroundColor3 = (name == "exploit") and COLORS.buttonActive or COLORS.button
 end
 homeButton.MouseButton1Click:Connect(function() showPage("home") end)
 eyeButton.MouseButton1Click:Connect(function() showPage("eye") end)
 serverButton.MouseButton1Click:Connect(function() showPage("server") end)
+exploitButton.MouseButton1Click:Connect(function() showPage("exploit") end)
 
 local function addFeatureButton(text, order, parent)
 	local b = make("TextButton", {
@@ -1687,7 +1719,289 @@ afkButton.MouseButton1Click:Connect(function()
 	showNotification("Anti AFK: ON")
 end)
 
+local TweenService = game:GetService("TweenService")
+
+local nameBox = make("TextBox", {
+	Size = UDim2.new(1, -20, 0, 26),
+	Position = UDim2.new(0, 10, 0, 34),
+	BackgroundColor3 = COLORS.button,
+	TextColor3 = COLORS.text,
+	PlaceholderText = "Nama player (boleh sebagian)",
+	PlaceholderColor3 = Color3.fromRGB(150, 150, 150),
+	Text = "",
+	Font = Enum.Font.SourceSansBold,
+	TextSize = 15,
+	ClearTextOnFocus = false,
+}, exploitPage)
+corner(nameBox, 6)
+
+local exploitGrid = make("ScrollingFrame", {
+	Size = UDim2.new(1, -20, 1, -106),
+	Position = UDim2.new(0, 10, 0, 66),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	ScrollBarThickness = 4,
+	ScrollBarImageColor3 = COLORS.purpleBorder,
+	CanvasSize = UDim2.new(0, 0, 0, 0),
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	ScrollingDirection = Enum.ScrollingDirection.Y,
+}, exploitPage)
+make("UIGridLayout", {
+	CellSize = UDim2.new(0, 76, 0, 44),
+	CellPadding = UDim2.new(0, 8, 0, 8),
+	SortOrder = Enum.SortOrder.LayoutOrder,
+}, exploitGrid)
+make("UIPadding", { PaddingRight = UDim.new(0, 8) }, exploitGrid)
+
+local function findPlayer(query)
+	query = (query or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+	if query == "" then return nil end
+	local startsWith, contains
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p ~= player then
+			local n, d = p.Name:lower(), p.DisplayName:lower()
+			if n == query or d == query then return p end
+			if not startsWith and (n:sub(1, #query) == query or d:sub(1, #query) == query) then
+				startsWith = p
+			end
+			if not contains and (n:find(query, 1, true) or d:find(query, 1, true)) then
+				contains = p
+			end
+		end
+	end
+	return startsWith or contains
+end
+
+local function targetPlayer()
+	local p = findPlayer(nameBox.Text)
+	if not p then
+		showNotification("Player tidak ditemukan")
+	end
+	return p
+end
+
+local function targetRoot(p)
+	local c = p and p.Character
+	return c and c:FindFirstChild("HumanoidRootPart")
+end
+
+local function standUp(hum)
+	if hum and hum.SeatPart then
+		hum.Sit = false
+		task.wait(0.1)
+	end
+end
+
+local function makeToggleButton(text, order, startFn, stopFn)
+	local btn = addFeatureButton(text, order, exploitGrid)
+	local t = { on = false }
+	function t.stop()
+		if not t.on then return end
+		t.on = false
+		if stopFn then stopFn() end
+		setActive(btn, false)
+	end
+	function t.start()
+		if t.on then return end
+		if startFn() == false then return end
+		t.on = true
+		setActive(btn, true)
+	end
+	btn.MouseButton1Click:Connect(function()
+		if t.on then t.stop() else t.start() end
+	end)
+	return t
+end
+
+local gotoButton = addFeatureButton("Goto", 1, exploitGrid)
+gotoButton.MouseButton1Click:Connect(function()
+	local p = targetPlayer()
+	if not p then return end
+	local tr = targetRoot(p)
+	local _, hum, root = getParts()
+	if not (tr and root) then
+		showNotification("Karakter target belum siap")
+		return
+	end
+	standUp(hum)
+	root.CFrame = tr.CFrame + Vector3.new(3, 1, 0)
+	root.AssemblyLinearVelocity = Vector3.zero
+end)
+
+local tweenButton = addFeatureButton("Tween Goto", 2, exploitGrid)
+tweenButton.MouseButton1Click:Connect(function()
+	local p = targetPlayer()
+	if not p then return end
+	local tr = targetRoot(p)
+	local _, hum, root = getParts()
+	if not (tr and root) then
+		showNotification("Karakter target belum siap")
+		return
+	end
+	standUp(hum)
+	local dist = (tr.Position - root.Position).Magnitude
+	local time = math.clamp(dist / 150, 0.3, 6)
+	TweenService:Create(root, TweenInfo.new(time, Enum.EasingStyle.Linear), {
+		CFrame = tr.CFrame + Vector3.new(3, 1, 0),
+	}):Play()
+end)
+
+local viewConn
+local viewTarget
+local ViewToggle = makeToggleButton("View", 3, function()
+	local p = targetPlayer()
+	if not p then return false end
+	viewTarget = p
+	local cam = workspace.CurrentCamera
+	viewConn = RunService.Heartbeat:Connect(function()
+		local c = viewTarget and viewTarget.Character
+		local h = c and c:FindFirstChildOfClass("Humanoid")
+		if not viewTarget or not viewTarget.Parent then
+			showNotification("Player keluar dari server")
+			if viewConn then viewConn:Disconnect() viewConn = nil end
+			return
+		end
+		if h and cam.CameraSubject ~= h then
+			cam.CameraSubject = h
+		end
+	end)
+	showNotification("Melihat " .. p.DisplayName)
+end, function()
+	if viewConn then viewConn:Disconnect() viewConn = nil end
+	viewTarget = nil
+	local _, hum = getParts()
+	if hum then workspace.CurrentCamera.CameraSubject = hum end
+end)
+
+local followConn
+local FollowToggle = makeToggleButton("Follow", 4, function()
+	local p = targetPlayer()
+	if not p then return false end
+	local _, hum = getParts()
+	standUp(hum)
+	followConn = RunService.Heartbeat:Connect(function()
+		if not p.Parent then
+			showNotification("Player keluar dari server")
+			if followConn then followConn:Disconnect() followConn = nil end
+			return
+		end
+		local tr = targetRoot(p)
+		local _, _, root = getParts()
+		if tr and root then
+			root.CFrame = tr.CFrame + Vector3.new(3, 1, 0)
+		end
+	end)
+end, function()
+	if followConn then followConn:Disconnect() followConn = nil end
+end)
+
+local walkConn
+local WalkToggle = makeToggleButton("Walk To", 5, function()
+	local p = targetPlayer()
+	if not p then return false end
+	local _, hum = getParts()
+	standUp(hum)
+	walkConn = RunService.Heartbeat:Connect(function()
+		local tr = targetRoot(p)
+		local _, h = getParts()
+		if not p.Parent or not tr or not h then
+			if walkConn then walkConn:Disconnect() walkConn = nil end
+			return
+		end
+		h:MoveTo(tr.Position)
+	end)
+end, function()
+	if walkConn then walkConn:Disconnect() walkConn = nil end
+	local _, hum, root = getParts()
+	if hum and root then hum:MoveTo(root.Position) end
+end)
+
+local clickTpConn
+local ClickTpToggle = makeToggleButton("Click TP", 6, function()
+	clickTpConn = UserInputService.InputBegan:Connect(function(input, processed)
+		if processed then return end
+		local cam = workspace.CurrentCamera
+		local ray
+		if input.UserInputType == Enum.UserInputType.Touch then
+			ray = cam:ScreenPointToRay(input.Position.X, input.Position.Y)
+		elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
+			local m = UserInputService:GetMouseLocation()
+			ray = cam:ViewportPointToRay(m.X, m.Y)
+		else
+			return
+		end
+		local char, _, root = getParts()
+		if not root then return end
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { char }
+		local hit = workspace:Raycast(ray.Origin, ray.Direction * 2000, params)
+		if hit then
+			root.CFrame = CFrame.new(hit.Position + Vector3.new(0, 3, 0))
+			root.AssemblyLinearVelocity = Vector3.zero
+		end
+	end)
+end, function()
+	if clickTpConn then clickTpConn:Disconnect() clickTpConn = nil end
+end)
+
+local spinObj
+local SpinToggle = makeToggleButton("Spin", 7, function()
+	local _, _, root = getParts()
+	if not root then return false end
+	spinObj = make("BodyAngularVelocity", {
+		MaxTorque = Vector3.new(0, 9e9, 0),
+		AngularVelocity = Vector3.new(0, 20, 0),
+		P = 1e5,
+	}, root)
+end, function()
+	if spinObj then spinObj:Destroy() spinObj = nil end
+end)
+
+local savedGravity
+local GravityToggle = makeToggleButton("Low Gravity", 8, function()
+	savedGravity = workspace.Gravity
+	workspace.Gravity = 50
+end, function()
+	if savedGravity then workspace.Gravity = savedGravity end
+end)
+
+local jumpConn
+local savedJump
+local JumpToggle = makeToggleButton("High Jump", 9, function()
+	local _, hum = getParts()
+	if not hum then return false end
+	savedJump = { use = hum.UseJumpPower, power = hum.JumpPower }
+	jumpConn = RunService.Heartbeat:Connect(function()
+		local _, h = getParts()
+		if h then
+			h.UseJumpPower = true
+			h.JumpPower = 120
+		end
+	end)
+end, function()
+	if jumpConn then jumpConn:Disconnect() jumpConn = nil end
+	local _, hum = getParts()
+	if hum and savedJump then
+		hum.UseJumpPower = savedJump.use
+		hum.JumpPower = savedJump.power
+	end
+end)
+
+local sitButton = addFeatureButton("Sit", 10, exploitGrid)
+sitButton.MouseButton1Click:Connect(function()
+	local _, hum = getParts()
+	if hum then hum.Sit = true end
+end)
+
 closeButton.MouseButton1Click:Connect(function()
+	ViewToggle.stop()
+	FollowToggle.stop()
+	WalkToggle.stop()
+	ClickTpToggle.stop()
+	SpinToggle.stop()
+	GravityToggle.stop()
+	JumpToggle.stop()
 	stopAfk()
 	stopGod()
 	stopLag()
