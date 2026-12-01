@@ -1,58 +1,199 @@
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
 local player = Players.LocalPlayer
 
-local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "NexCoreGUI"
-screenGui.ResetOnSpawn = false
-screenGui.Parent = player:WaitForChild("PlayerGui")
+-- Hapus GUI lama kalau script dijalankan dua kali
+local playerGui = player:WaitForChild("PlayerGui")
+local old = playerGui:FindFirstChild("NexCoreGUI")
+if old then old:Destroy() end
 
-local notification = Instance.new("TextLabel")
-notification.AnchorPoint = Vector2.new(1, 1)
-notification.Position = UDim2.new(1, -10, 1, -10)
-notification.Size = UDim2.new(0, 320, 0, 50)
-notification.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
-notification.TextColor3 = Color3.fromRGB(255, 255, 255)
-notification.Font = Enum.Font.SourceSans
-notification.TextSize = 16
-notification.TextWrapped = true
-notification.Visible = false
-notification.BackgroundTransparency = 1
-notification.TextTransparency = 1
-notification.ZIndex = 10
-notification.Parent = screenGui
+--------------------------------------------------------------------
+-- Helper
+--------------------------------------------------------------------
+local function make(class, props, parent)
+	local obj = Instance.new(class)
+	for k, v in pairs(props) do
+		obj[k] = v
+	end
+	obj.Parent = parent
+	return obj
+end
 
+local function corner(obj, radius)
+	return make("UICorner", { CornerRadius = UDim.new(0, radius or 8) }, obj)
+end
+
+local COLORS = {
+	main = Color3.fromRGB(35, 35, 35),
+	bar = Color3.fromRGB(50, 50, 50),
+	panel = Color3.fromRGB(45, 45, 45),
+	button = Color3.fromRGB(60, 60, 60),
+	buttonActive = Color3.fromRGB(85, 85, 85),
+	text = Color3.fromRGB(255, 255, 255),
+	red = Color3.fromRGB(255, 50, 50),
+	redSoft = Color3.fromRGB(255, 85, 85),
+	green = Color3.fromRGB(60, 170, 80),
+	blue = Color3.fromRGB(0, 120, 255),
+}
+
+--------------------------------------------------------------------
+-- ScreenGui & Notifikasi
+--------------------------------------------------------------------
+local screenGui = make("ScreenGui", {
+	Name = "NexCoreGUI",
+	ResetOnSpawn = false,
+}, playerGui)
+
+local notification = make("TextLabel", {
+	AnchorPoint = Vector2.new(1, 1),
+	Position = UDim2.new(1, -10, 1, -10),
+	Size = UDim2.new(0, 280, 0, 44),
+	BackgroundColor3 = COLORS.button,
+	TextColor3 = COLORS.text,
+	Font = Enum.Font.SourceSans,
+	TextSize = 16,
+	TextWrapped = true,
+	Visible = false,
+	ZIndex = 20,
+}, screenGui)
+corner(notification, 8)
+
+local notifToken = 0
 local function showNotification(text)
+	notifToken += 1
+	local token = notifToken
 	notification.Text = text
 	notification.Visible = true
-	notification.BackgroundTransparency = 0
-	notification.TextTransparency = 0
 	task.delay(3, function()
-		notification.BackgroundTransparency = 1
-		notification.TextTransparency = 1
-		notification.Visible = false
+		if token == notifToken then
+			notification.Visible = false
+		end
 	end)
 end
 
-local mainFrame = Instance.new("Frame")
-mainFrame.Size = UDim2.new(0, 320, 0, 150)
-mainFrame.Position = UDim2.new(0.5, -160, 0.5, -75)
-mainFrame.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
-mainFrame.Active = true
-mainFrame.Draggable = true
-mainFrame.Parent = screenGui
-Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 8)
+--------------------------------------------------------------------
+-- Window utama
+--------------------------------------------------------------------
+local MAIN_W, MAIN_H = 380, 240
 
-local githubButton = Instance.new("TextButton")
-githubButton.Size = UDim2.new(0, 150, 0, 24)
-githubButton.Position = UDim2.new(1, -160, 1, -34)
-githubButton.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
-githubButton.Text = "GitHub: rafelAlvah"
-githubButton.TextColor3 = Color3.fromRGB(255, 255, 255)
-githubButton.Font = Enum.Font.SourceSansBold
-githubButton.TextSize = 14
-githubButton.ZIndex = 10
-githubButton.Parent = mainFrame
-Instance.new("UICorner", githubButton).CornerRadius = UDim.new(0, 6)
+local mainFrame = make("Frame", {
+	Size = UDim2.new(0, MAIN_W, 0, MAIN_H),
+	Position = UDim2.new(0.5, -MAIN_W / 2, 0.5, -MAIN_H / 2),
+	BackgroundColor3 = COLORS.main,
+	Active = true,
+	Draggable = true,
+}, screenGui)
+corner(mainFrame, 8)
+
+local titleBar = make("TextLabel", {
+	Size = UDim2.new(1, 0, 0, 30),
+	BackgroundColor3 = COLORS.bar,
+	TextColor3 = COLORS.text,
+	Font = Enum.Font.SourceSansBold,
+	TextSize = 18,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "  NexCore",
+}, mainFrame)
+corner(titleBar, 8)
+
+local closeButton = make("TextButton", {
+	Size = UDim2.new(0, 26, 0, 22),
+	Position = UDim2.new(1, -32, 0, 4),
+	BackgroundColor3 = COLORS.red,
+	Text = "X",
+	TextColor3 = COLORS.text,
+	Font = Enum.Font.SourceSansBold,
+	TextSize = 16,
+}, titleBar)
+corner(closeButton, 6)
+
+local minimizeButton = make("TextButton", {
+	Size = UDim2.new(0, 26, 0, 22),
+	Position = UDim2.new(1, -62, 0, 4),
+	BackgroundColor3 = COLORS.redSoft,
+	Text = "-",
+	TextColor3 = COLORS.text,
+	Font = Enum.Font.SourceSansBold,
+	TextSize = 18,
+}, titleBar)
+corner(minimizeButton, 6)
+
+-- Sidebar (ikon rumah)
+local sidebar = make("Frame", {
+	Size = UDim2.new(0, 44, 1, -50),
+	Position = UDim2.new(0, 10, 0, 40),
+	BackgroundColor3 = COLORS.panel,
+}, mainFrame)
+corner(sidebar, 8)
+
+local homeButton = make("TextButton", {
+	Size = UDim2.new(0, 36, 0, 36),
+	Position = UDim2.new(0, 4, 0, 4),
+	BackgroundColor3 = COLORS.buttonActive,
+	Text = "🏠",
+	TextColor3 = COLORS.text,
+	Font = Enum.Font.SourceSansBold,
+	TextSize = 20,
+	AutoButtonColor = true,
+}, sidebar)
+corner(homeButton, 6)
+
+-- Konten (Home)
+local contentFrame = make("Frame", {
+	Size = UDim2.new(1, -72, 1, -50),
+	Position = UDim2.new(0, 62, 0, 40),
+	BackgroundColor3 = COLORS.panel,
+}, mainFrame)
+corner(contentFrame, 8)
+
+make("TextLabel", {
+	Size = UDim2.new(1, -20, 0, 26),
+	Position = UDim2.new(0, 10, 0, 6),
+	BackgroundTransparency = 1,
+	TextColor3 = COLORS.text,
+	Font = Enum.Font.SourceSansBold,
+	TextSize = 18,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "Welcome back, " .. player.DisplayName,
+}, contentFrame)
+
+local grid = make("Frame", {
+	Size = UDim2.new(1, -20, 1, -80),
+	Position = UDim2.new(0, 10, 0, 38),
+	BackgroundTransparency = 1,
+}, contentFrame)
+
+make("UIGridLayout", {
+	CellSize = UDim2.new(0, 76, 0, 50),
+	CellPadding = UDim2.new(0, 8, 0, 8),
+	SortOrder = Enum.SortOrder.LayoutOrder,
+}, grid)
+
+local function addFeatureButton(text, order)
+	local b = make("TextButton", {
+		BackgroundColor3 = COLORS.button,
+		Text = text,
+		TextColor3 = COLORS.text,
+		Font = Enum.Font.SourceSansBold,
+		TextSize = 18,
+		LayoutOrder = order,
+	}, grid)
+	corner(b, 8)
+	return b
+end
+
+local githubButton = make("TextButton", {
+	Size = UDim2.new(0, 150, 0, 24),
+	Position = UDim2.new(1, -160, 1, -32),
+	BackgroundColor3 = COLORS.button,
+	Text = "GitHub: rafelAlvah",
+	TextColor3 = COLORS.text,
+	Font = Enum.Font.SourceSansBold,
+	TextSize = 14,
+}, contentFrame)
+corner(githubButton, 6)
 
 githubButton.MouseButton1Click:Connect(function()
 	local success = pcall(function()
@@ -61,64 +202,258 @@ githubButton.MouseButton1Click:Connect(function()
 	showNotification(success and "GitHub link copied: rafelAlvah" or "Clipboard copy failed.")
 end)
 
-local titleBar = Instance.new("TextLabel")
-titleBar.Size = UDim2.new(1, 0, 0, 30)
-titleBar.Position = UDim2.new(0, 0, 0, 0)
-titleBar.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
-titleBar.TextColor3 = Color3.fromRGB(255, 255, 255)
-titleBar.Font = Enum.Font.SourceSansBold
-titleBar.TextSize = 18
-titleBar.TextXAlignment = Enum.TextXAlignment.Left
-titleBar.Text = "NexCore"
-titleBar.Parent = mainFrame
-
-local closeButton = Instance.new("TextButton")
-closeButton.Size = UDim2.new(0, 30, 0, 30)
-closeButton.Position = UDim2.new(1, -60, 0, 0)
-closeButton.BackgroundColor3 = Color3.fromRGB(255, 50, 50)
-closeButton.Text = "X"
-closeButton.TextColor3 = Color3.fromRGB(255, 255, 255)
-closeButton.Font = Enum.Font.SourceSansBold
-closeButton.TextSize = 20
-closeButton.Parent = mainFrame
-Instance.new("UICorner", closeButton).CornerRadius = UDim.new(0, 6)
-closeButton.MouseButton1Click:Connect(function()
-	screenGui:Destroy()
-end)
-
-local minimizeButton = Instance.new("TextButton")
-minimizeButton.Size = UDim2.new(0, 30, 0, 30)
-minimizeButton.Position = UDim2.new(1, -30, 0, 0)
-minimizeButton.BackgroundColor3 = Color3.fromRGB(255, 85, 85)
-minimizeButton.Text = "-"
-minimizeButton.TextColor3 = Color3.fromRGB(255, 255, 255)
-minimizeButton.Font = Enum.Font.SourceSansBold
-minimizeButton.TextSize = 20
-minimizeButton.Parent = mainFrame
-Instance.new("UICorner", minimizeButton).CornerRadius = UDim.new(0, 6)
-
-local generalFrame = Instance.new("Frame")
-generalFrame.Size = UDim2.new(1, -20, 1, -40)
-generalFrame.Position = UDim2.new(0, 10, 0, 40)
-generalFrame.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
-generalFrame.Parent = mainFrame
-Instance.new("UICorner", generalFrame).CornerRadius = UDim.new(0, 8)
-
-local welcomeLabel = Instance.new("TextLabel")
-welcomeLabel.Size = UDim2.new(0, 280, 0, 30)
-welcomeLabel.Position = UDim2.new(0, 10, 0, 10)
-welcomeLabel.BackgroundTransparency = 1
-welcomeLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-welcomeLabel.Font = Enum.Font.SourceSansBold
-welcomeLabel.TextSize = 18
-welcomeLabel.Text = "Welcome back, " .. player.DisplayName
-welcomeLabel.Parent = generalFrame
-
 local minimized = false
 minimizeButton.MouseButton1Click:Connect(function()
 	minimized = not minimized
-	generalFrame.Visible = not minimized
-	githubButton.Visible = not minimized
+	sidebar.Visible = not minimized
+	contentFrame.Visible = not minimized
 	notification.Visible = false
-	mainFrame.Size = minimized and UDim2.new(0, 320, 0, 30) or UDim2.new(0, 320, 0, 150)
+	mainFrame.Size = minimized and UDim2.new(0, MAIN_W, 0, 30) or UDim2.new(0, MAIN_W, 0, MAIN_H)
+end)
+
+--------------------------------------------------------------------
+-- FITUR: FLY (diadaptasi dari Infinite Yield: BodyGyro + BodyVelocity)
+-- Gerak pakai joystick/WASD (Humanoid.MoveDirection) jadi jalan di HP & PC.
+--------------------------------------------------------------------
+local Fly = {
+	enabled = false,
+	speed = 50,
+	minSpeed = 10,
+	maxSpeed = 300,
+	step = 10,
+	up = false,
+	down = false,
+}
+
+local flyConn, bodyGyro, bodyVel
+
+local function getParts()
+	local char = player.Character
+	if not char then return end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	local root = char:FindFirstChild("HumanoidRootPart")
+	return char, hum, root
+end
+
+local setFlyUI -- diisi nanti oleh HUD
+
+function Fly.stop()
+	Fly.enabled = false
+	if flyConn then flyConn:Disconnect() flyConn = nil end
+	if bodyGyro then bodyGyro:Destroy() bodyGyro = nil end
+	if bodyVel then bodyVel:Destroy() bodyVel = nil end
+	local _, hum = getParts()
+	if hum then hum.PlatformStand = false end
+	if setFlyUI then setFlyUI() end
+end
+
+function Fly.start()
+	local _, hum, root = getParts()
+	if not (hum and root) then
+		showNotification("Karakter belum siap.")
+		return
+	end
+	Fly.stop()
+	Fly.enabled = true
+
+	bodyGyro = make("BodyGyro", {
+		P = 9e4,
+		MaxTorque = Vector3.new(9e9, 9e9, 9e9),
+		CFrame = root.CFrame,
+	}, root)
+	bodyVel = make("BodyVelocity", {
+		MaxForce = Vector3.new(9e9, 9e9, 9e9),
+		Velocity = Vector3.zero,
+	}, root)
+
+	flyConn = RunService.RenderStepped:Connect(function()
+		local _, h, r = getParts()
+		local cam = workspace.CurrentCamera
+		if not (h and r and cam and bodyVel and bodyGyro) then
+			Fly.stop()
+			return
+		end
+
+		h.PlatformStand = true
+		local cf = cam.CFrame
+		local move = h.MoveDirection
+		local flatLook = Vector3.new(cf.LookVector.X, 0, cf.LookVector.Z)
+		local flatRight = Vector3.new(cf.RightVector.X, 0, cf.RightVector.Z)
+		flatLook = flatLook.Magnitude > 0 and flatLook.Unit or Vector3.zero
+		flatRight = flatRight.Magnitude > 0 and flatRight.Unit or Vector3.zero
+
+		local forward = move:Dot(flatLook)
+		local right = move:Dot(flatRight)
+		local vel = cf.LookVector * forward + cf.RightVector * right
+
+		local vertical = (Fly.up and 1 or 0) - (Fly.down and 1 or 0)
+		vel += Vector3.new(0, vertical, 0)
+
+		bodyVel.Velocity = vel * Fly.speed
+		bodyGyro.CFrame = cf
+	end)
+
+	if setFlyUI then setFlyUI() end
+end
+
+function Fly.toggle()
+	if Fly.enabled then Fly.stop() else Fly.start() end
+end
+
+-- Q / E untuk naik turun di PC
+UserInputService.InputBegan:Connect(function(input, processed)
+	if processed then return end
+	if input.KeyCode == Enum.KeyCode.E then Fly.up = true
+	elseif input.KeyCode == Enum.KeyCode.Q then Fly.down = true end
+end)
+UserInputService.InputEnded:Connect(function(input)
+	if input.KeyCode == Enum.KeyCode.E then Fly.up = false
+	elseif input.KeyCode == Enum.KeyCode.Q then Fly.down = false end
+end)
+
+-- Berhenti otomatis saat respawn
+player.CharacterAdded:Connect(function()
+	Fly.up, Fly.down = false, false
+	Fly.stop()
+end)
+
+--------------------------------------------------------------------
+-- HUD Fly (kecil, bisa digeser)
+--------------------------------------------------------------------
+local flyFrame = make("Frame", {
+	Size = UDim2.new(0, 220, 0, 164),
+	Position = UDim2.new(0, 12, 0.5, -82),
+	BackgroundColor3 = COLORS.main,
+	Active = true,
+	Draggable = true,
+	Visible = false,
+	ZIndex = 5,
+}, screenGui)
+corner(flyFrame, 8)
+
+local flyTitle = make("TextLabel", {
+	Size = UDim2.new(1, 0, 0, 30),
+	BackgroundColor3 = COLORS.bar,
+	TextColor3 = COLORS.text,
+	Font = Enum.Font.SourceSansBold,
+	TextSize = 16,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "  Fly",
+	ZIndex = 5,
+}, flyFrame)
+corner(flyTitle, 8)
+
+local flyClose = make("TextButton", {
+	Size = UDim2.new(0, 26, 0, 22),
+	Position = UDim2.new(1, -32, 0, 4),
+	BackgroundColor3 = COLORS.red,
+	Text = "X",
+	TextColor3 = COLORS.text,
+	Font = Enum.Font.SourceSansBold,
+	TextSize = 16,
+	ZIndex = 6,
+}, flyTitle)
+corner(flyClose, 6)
+
+local flyToggle = make("TextButton", {
+	Size = UDim2.new(0, 120, 0, 40),
+	Position = UDim2.new(0, 10, 0, 38),
+	BackgroundColor3 = COLORS.blue,
+	Text = "Fly: OFF",
+	TextColor3 = COLORS.text,
+	Font = Enum.Font.SourceSansBold,
+	TextSize = 22,
+	ZIndex = 6,
+}, flyFrame)
+corner(flyToggle, 8)
+
+local speedLabel = make("TextLabel", {
+	Size = UDim2.new(0, 72, 0, 40),
+	Position = UDim2.new(0, 138, 0, 38),
+	BackgroundColor3 = COLORS.panel,
+	TextColor3 = COLORS.text,
+	Font = Enum.Font.SourceSansBold,
+	TextSize = 24,
+	Text = tostring(Fly.speed),
+	ZIndex = 6,
+}, flyFrame)
+corner(speedLabel, 8)
+
+local function hudButton(text, color, x, y, w, h)
+	local b = make("TextButton", {
+		Size = UDim2.new(0, w or 95, 0, h or 30),
+		Position = UDim2.new(0, x, 0, y),
+		BackgroundColor3 = color,
+		Text = text,
+		TextColor3 = COLORS.text,
+		Font = Enum.Font.SourceSansBold,
+		TextSize = 16,
+		ZIndex = 6,
+	}, flyFrame)
+	corner(b, 8)
+	return b
+end
+
+local incButton = hudButton("Speed +", COLORS.green, 10, 86)
+local decButton = hudButton("Speed -", COLORS.red, 115, 86)
+local upButton = hudButton("▲ Naik", COLORS.button, 10, 124)
+local downButton = hudButton("▼ Turun", COLORS.button, 115, 124)
+
+setFlyUI = function()
+	flyToggle.Text = Fly.enabled and "Fly: ON" or "Fly: OFF"
+	flyToggle.BackgroundColor3 = Fly.enabled and COLORS.green or COLORS.blue
+	speedLabel.Text = tostring(Fly.speed)
+end
+
+flyToggle.MouseButton1Click:Connect(Fly.toggle)
+
+incButton.MouseButton1Click:Connect(function()
+	Fly.speed = math.min(Fly.maxSpeed, Fly.speed + Fly.step)
+	setFlyUI()
+end)
+decButton.MouseButton1Click:Connect(function()
+	Fly.speed = math.max(Fly.minSpeed, Fly.speed - Fly.step)
+	setFlyUI()
+end)
+
+-- Tahan tombol untuk naik / turun (jalan di touch & mouse)
+local function holdButton(btn, key)
+	btn.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch then
+			Fly[key] = true
+		end
+	end)
+	btn.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch then
+			Fly[key] = false
+		end
+	end)
+end
+holdButton(upButton, "up")
+holdButton(downButton, "down")
+
+flyClose.MouseButton1Click:Connect(function()
+	Fly.stop()
+	flyFrame.Visible = false
+end)
+
+--------------------------------------------------------------------
+-- Tombol "Fly" di grid Home
+--------------------------------------------------------------------
+local flyGridButton = addFeatureButton("Fly", 1)
+flyGridButton.MouseButton1Click:Connect(function()
+	flyFrame.Visible = not flyFrame.Visible
+	if not flyFrame.Visible then
+		Fly.stop()
+	end
+end)
+
+--------------------------------------------------------------------
+-- Tutup semua
+--------------------------------------------------------------------
+closeButton.MouseButton1Click:Connect(function()
+	Fly.stop()
+	screenGui:Destroy()
 end)
