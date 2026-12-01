@@ -535,9 +535,199 @@ player.CharacterAdded:Connect(function()
 end)
 
 --------------------------------------------------------------------
+-- Pembuat HUD angka (dipakai Speed & Tpwalk)
+-- cfg: title, default, min, max, step, gridOrder, position, onTick, onStart, onStop
+--------------------------------------------------------------------
+local function makeValueFeature(cfg)
+	local feature = { enabled = false, value = cfg.default }
+	local conn
+	local gridButton = addFeatureButton(cfg.title, cfg.gridOrder)
+
+	local frame = make("Frame", {
+		Size = UDim2.new(0, 220, 0, 126),
+		AnchorPoint = cfg.anchor or Vector2.new(0, 0),
+		Position = cfg.position,
+		BackgroundColor3 = COLORS.main,
+		Active = true,
+		Draggable = true,
+		Visible = false,
+		ZIndex = 5,
+	}, screenGui)
+	corner(frame, 8)
+
+	local title = make("TextLabel", {
+		Size = UDim2.new(1, 0, 0, 30),
+		BackgroundColor3 = COLORS.bar,
+		TextColor3 = COLORS.text,
+		Font = Enum.Font.SourceSansBold,
+		TextSize = 16,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = "  " .. cfg.title,
+		ZIndex = 5,
+	}, frame)
+	corner(title, 8)
+
+	local closeBtn = make("TextButton", {
+		Size = UDim2.new(0, 26, 0, 22),
+		Position = UDim2.new(1, -32, 0, 4),
+		BackgroundColor3 = COLORS.red,
+		Text = "X",
+		TextColor3 = COLORS.text,
+		Font = Enum.Font.SourceSansBold,
+		TextSize = 16,
+		ZIndex = 6,
+	}, title)
+	corner(closeBtn, 6)
+
+	local toggleBtn = make("TextButton", {
+		Size = UDim2.new(0, 120, 0, 40),
+		Position = UDim2.new(0, 10, 0, 38),
+		BackgroundColor3 = COLORS.blue,
+		Text = cfg.title .. ": OFF",
+		TextColor3 = COLORS.text,
+		Font = Enum.Font.SourceSansBold,
+		TextSize = 20,
+		ZIndex = 6,
+	}, frame)
+	corner(toggleBtn, 8)
+
+	-- Kotak angka: bisa diketik langsung
+	local valueBox = make("TextBox", {
+		Size = UDim2.new(0, 72, 0, 40),
+		Position = UDim2.new(0, 138, 0, 38),
+		BackgroundColor3 = COLORS.panel,
+		TextColor3 = COLORS.text,
+		Font = Enum.Font.SourceSansBold,
+		TextSize = 24,
+		Text = tostring(cfg.default),
+		ClearTextOnFocus = true,
+		ZIndex = 6,
+	}, frame)
+	corner(valueBox, 8)
+
+	local function makeBtn(text, color, x)
+		local b = make("TextButton", {
+			Size = UDim2.new(0, 95, 0, 30),
+			Position = UDim2.new(0, x, 0, 86),
+			BackgroundColor3 = color,
+			Text = text,
+			TextColor3 = COLORS.text,
+			Font = Enum.Font.SourceSansBold,
+			TextSize = 16,
+			ZIndex = 6,
+		}, frame)
+		corner(b, 8)
+		return b
+	end
+	local incBtn = makeBtn("Speed +", COLORS.green, 10)
+	local decBtn = makeBtn("Speed -", COLORS.red, 115)
+
+	local function refresh()
+		toggleBtn.Text = cfg.title .. (feature.enabled and ": ON" or ": OFF")
+		toggleBtn.BackgroundColor3 = feature.enabled and COLORS.green or COLORS.blue
+		valueBox.Text = tostring(feature.value)
+		setActive(gridButton, feature.enabled)
+	end
+
+	local function setValue(v)
+		v = tonumber(v)
+		if not v then
+			valueBox.Text = tostring(feature.value)
+			return
+		end
+		feature.value = math.clamp(math.floor(v + 0.5), cfg.min, cfg.max)
+		valueBox.Text = tostring(feature.value)
+	end
+
+	function feature.stop()
+		if not feature.enabled then return end
+		feature.enabled = false
+		if conn then conn:Disconnect() conn = nil end
+		if cfg.onStop then cfg.onStop() end
+		refresh()
+	end
+
+	function feature.start()
+		feature.enabled = true
+		if cfg.onStart then cfg.onStart() end
+		conn = RunService.Heartbeat:Connect(function(dt)
+			cfg.onTick(dt, feature.value)
+		end)
+		refresh()
+	end
+
+	toggleBtn.MouseButton1Click:Connect(function()
+		if feature.enabled then feature.stop() else feature.start() end
+	end)
+	incBtn.MouseButton1Click:Connect(function() setValue(feature.value + cfg.step) end)
+	decBtn.MouseButton1Click:Connect(function() setValue(feature.value - cfg.step) end)
+	valueBox.FocusLost:Connect(function() setValue(valueBox.Text) end)
+
+	closeBtn.MouseButton1Click:Connect(function()
+		feature.stop()
+		frame.Visible = false
+	end)
+	gridButton.MouseButton1Click:Connect(function()
+		frame.Visible = not frame.Visible
+		if not frame.Visible then feature.stop() end
+	end)
+
+	return feature
+end
+
+--------------------------------------------------------------------
+-- FITUR: SPEED (ubah WalkSpeed, dijaga tiap frame)
+--------------------------------------------------------------------
+local originalWalkSpeed = 16
+local SpeedFeature = makeValueFeature({
+	title = "Speed",
+	default = 50,
+	min = 1,
+	max = 500,
+	step = 10,
+	gridOrder = 4,
+	anchor = Vector2.new(1, 0),
+	position = UDim2.new(1, -12, 0.5, -63),
+	onStart = function()
+		local _, hum = getParts()
+		if hum then originalWalkSpeed = hum.WalkSpeed end
+	end,
+	onTick = function(_, value)
+		local _, hum = getParts()
+		if hum then hum.WalkSpeed = value end
+	end,
+	onStop = function()
+		local _, hum = getParts()
+		if hum then hum.WalkSpeed = originalWalkSpeed end
+	end,
+})
+
+--------------------------------------------------------------------
+-- FITUR: TPWALK (diadaptasi dari Infinite Yield: TranslateBy arah jalan)
+--------------------------------------------------------------------
+local TpwalkFeature = makeValueFeature({
+	title = "Tpwalk",
+	default = 3,
+	min = 1,
+	max = 30,
+	step = 1,
+	gridOrder = 5,
+	anchor = Vector2.new(1, 0),
+	position = UDim2.new(1, -32, 0.5, -43),
+	onTick = function(dt, value)
+		local char, hum = getParts()
+		if char and hum and hum.MoveDirection.Magnitude > 0 then
+			char:TranslateBy(hum.MoveDirection * value * dt * 10)
+		end
+	end,
+})
+
+--------------------------------------------------------------------
 -- Tutup semua
 --------------------------------------------------------------------
 closeButton.MouseButton1Click:Connect(function()
+	SpeedFeature.stop()
+	TpwalkFeature.stop()
 	Fly.stop()
 	infJumpOn = false
 	stopNoClip()
