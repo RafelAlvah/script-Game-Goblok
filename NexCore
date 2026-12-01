@@ -4,14 +4,10 @@ local UserInputService = game:GetService("UserInputService")
 
 local player = Players.LocalPlayer
 
--- Hapus GUI lama kalau script dijalankan dua kali
 local playerGui = player:WaitForChild("PlayerGui")
 local old = playerGui:FindFirstChild("NexCoreGUI")
 if old then old:Destroy() end
 
---------------------------------------------------------------------
--- Helper
---------------------------------------------------------------------
 local function make(class, props, parent)
 	local obj = Instance.new(class)
 	for k, v in pairs(props) do
@@ -40,9 +36,6 @@ local COLORS = {
 	purpleBorder = Color3.fromRGB(190, 140, 255),
 }
 
---------------------------------------------------------------------
--- ScreenGui & Notifikasi
---------------------------------------------------------------------
 local screenGui = make("ScreenGui", {
 	Name = "NexCoreGUI",
 	ResetOnSpawn = false,
@@ -75,9 +68,6 @@ local function showNotification(text)
 	end)
 end
 
---------------------------------------------------------------------
--- Window utama
---------------------------------------------------------------------
 local MAIN_W, MAIN_H = 380, 240
 
 local mainFrame = make("Frame", {
@@ -122,7 +112,6 @@ local minimizeButton = make("TextButton", {
 }, titleBar)
 corner(minimizeButton, 6)
 
--- Sidebar (ikon rumah)
 local sidebar = make("Frame", {
 	Size = UDim2.new(0, 44, 1, -50),
 	Position = UDim2.new(0, 10, 0, 40),
@@ -142,7 +131,18 @@ local homeButton = make("TextButton", {
 }, sidebar)
 corner(homeButton, 6)
 
--- Konten (Home)
+local eyeButton = make("TextButton", {
+	Size = UDim2.new(0, 36, 0, 36),
+	Position = UDim2.new(0, 4, 0, 44),
+	BackgroundColor3 = COLORS.button,
+	Text = "👁️",
+	TextColor3 = COLORS.text,
+	Font = Enum.Font.SourceSansBold,
+	TextSize = 20,
+	AutoButtonColor = true,
+}, sidebar)
+corner(eyeButton, 6)
+
 local contentFrame = make("Frame", {
 	Size = UDim2.new(1, -72, 1, -50),
 	Position = UDim2.new(0, 62, 0, 40),
@@ -150,38 +150,72 @@ local contentFrame = make("Frame", {
 }, mainFrame)
 corner(contentFrame, 8)
 
-make("TextLabel", {
-	Size = UDim2.new(1, -20, 0, 26),
-	Position = UDim2.new(0, 10, 0, 6),
-	BackgroundTransparency = 1,
-	TextColor3 = COLORS.text,
-	Font = Enum.Font.SourceSansBold,
-	TextSize = 18,
-	TextXAlignment = Enum.TextXAlignment.Left,
-	Text = "Welcome back, " .. player.DisplayName,
-}, contentFrame)
-
-local grid = make("Frame", {
-	Size = UDim2.new(1, -20, 1, -80),
-	Position = UDim2.new(0, 10, 0, 38),
+local homePage = make("Frame", {
+	Size = UDim2.new(1, 0, 1, 0),
 	BackgroundTransparency = 1,
 }, contentFrame)
 
-make("UIGridLayout", {
-	CellSize = UDim2.new(0, 76, 0, 50),
-	CellPadding = UDim2.new(0, 8, 0, 8),
-	SortOrder = Enum.SortOrder.LayoutOrder,
-}, grid)
+local eyePage = make("Frame", {
+	Size = UDim2.new(1, 0, 1, 0),
+	BackgroundTransparency = 1,
+	Visible = false,
+}, contentFrame)
 
-local function addFeatureButton(text, order)
+local function pageLabel(text, parent)
+	return make("TextLabel", {
+		Size = UDim2.new(1, -20, 0, 26),
+		Position = UDim2.new(0, 10, 0, 6),
+		BackgroundTransparency = 1,
+		TextColor3 = COLORS.text,
+		Font = Enum.Font.SourceSansBold,
+		TextSize = 18,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = text,
+	}, parent)
+end
+
+local function pageGrid(parent)
+	local g = make("Frame", {
+		Size = UDim2.new(1, -20, 1, -80),
+		Position = UDim2.new(0, 10, 0, 38),
+		BackgroundTransparency = 1,
+	}, parent)
+	make("UIGridLayout", {
+		CellSize = UDim2.new(0, 76, 0, 50),
+		CellPadding = UDim2.new(0, 8, 0, 8),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	}, g)
+	return g
+end
+
+pageLabel("Welcome back, " .. player.DisplayName, homePage)
+pageLabel("Visual", eyePage)
+
+local grid = pageGrid(homePage)
+local eyeGrid = pageGrid(eyePage)
+
+local function showPage(name)
+	homePage.Visible = (name == "home")
+	eyePage.Visible = (name == "eye")
+	homeButton.BackgroundColor3 = (name == "home") and COLORS.buttonActive or COLORS.button
+	eyeButton.BackgroundColor3 = (name == "eye") and COLORS.buttonActive or COLORS.button
+end
+homeButton.MouseButton1Click:Connect(function() showPage("home") end)
+eyeButton.MouseButton1Click:Connect(function() showPage("eye") end)
+
+local function addFeatureButton(text, order, parent)
 	local b = make("TextButton", {
 		BackgroundColor3 = COLORS.button,
 		Text = text,
 		TextColor3 = COLORS.text,
 		Font = Enum.Font.SourceSansBold,
-		TextSize = 18,
+		TextScaled = true,
 		LayoutOrder = order,
-	}, grid)
+	}, parent or grid)
+	make("UITextSizeConstraint", { MaxTextSize = 18, MinTextSize = 8 }, b)
+	make("UIPadding", {
+		PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4),
+	}, b)
 	corner(b, 8)
 	local stroke = make("UIStroke", {
 		Color = COLORS.purpleBorder,
@@ -193,7 +227,6 @@ local function addFeatureButton(text, order)
 	return b, stroke
 end
 
--- Ubah tampilan kotak: ungu + bingkai = ON, normal = OFF
 local function setActive(btn, on)
 	btn.BackgroundColor3 = on and COLORS.purple or COLORS.button
 	local stroke = btn:FindFirstChildOfClass("UIStroke")
@@ -202,9 +235,11 @@ end
 
 local flyGridButton = addFeatureButton("Fly", 1)
 
+local GITHUB_ICON_ID = ""
+
 local githubButton = make("TextButton", {
-	Size = UDim2.new(0, 150, 0, 24),
-	Position = UDim2.new(1, -160, 1, -32),
+	Size = UDim2.new(0, 160, 0, 26),
+	Position = UDim2.new(1, -170, 1, -34),
 	BackgroundColor3 = COLORS.button,
 	Text = "GitHub: rafelAlvah",
 	TextColor3 = COLORS.text,
@@ -212,6 +247,33 @@ local githubButton = make("TextButton", {
 	TextSize = 14,
 }, contentFrame)
 corner(githubButton, 6)
+make("UIPadding", { PaddingLeft = UDim.new(0, 22) }, githubButton)
+
+local ghIcon = make("Frame", {
+	Size = UDim2.new(0, 18, 0, 18),
+	Position = UDim2.new(0, 6, 0.5, -9),
+	BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+	ZIndex = 3,
+}, githubButton)
+corner(ghIcon, 9)
+if GITHUB_ICON_ID ~= "" then
+	ghIcon.BackgroundTransparency = 1
+	make("ImageLabel", {
+		Size = UDim2.new(1, 0, 1, 0),
+		BackgroundTransparency = 1,
+		Image = GITHUB_ICON_ID,
+		ZIndex = 4,
+	}, ghIcon)
+else
+	make("TextLabel", {
+		Size = UDim2.new(1, 0, 1, 0),
+		BackgroundTransparency = 1,
+		Text = "🐙",
+		TextSize = 12,
+		TextColor3 = Color3.fromRGB(20, 20, 20),
+		ZIndex = 4,
+	}, ghIcon)
+end
 
 githubButton.MouseButton1Click:Connect(function()
 	local success = pcall(function()
@@ -229,10 +291,6 @@ minimizeButton.MouseButton1Click:Connect(function()
 	mainFrame.Size = minimized and UDim2.new(0, MAIN_W, 0, 30) or UDim2.new(0, MAIN_W, 0, MAIN_H)
 end)
 
---------------------------------------------------------------------
--- FITUR: FLY (diadaptasi dari Infinite Yield: BodyGyro + BodyVelocity)
--- Gerak pakai joystick/WASD (Humanoid.MoveDirection) jadi jalan di HP & PC.
---------------------------------------------------------------------
 local Fly = {
 	enabled = false,
 	speed = 50,
@@ -253,7 +311,7 @@ local function getParts()
 	return char, hum, root
 end
 
-local setFlyUI -- diisi nanti oleh HUD
+local setFlyUI
 
 function Fly.stop()
 	Fly.enabled = false
@@ -318,7 +376,6 @@ function Fly.toggle()
 	if Fly.enabled then Fly.stop() else Fly.start() end
 end
 
--- Q / E untuk naik turun di PC
 UserInputService.InputBegan:Connect(function(input, processed)
 	if processed then return end
 	if input.KeyCode == Enum.KeyCode.E then Fly.up = true
@@ -329,15 +386,11 @@ UserInputService.InputEnded:Connect(function(input)
 	elseif input.KeyCode == Enum.KeyCode.Q then Fly.down = false end
 end)
 
--- Berhenti otomatis saat respawn
 player.CharacterAdded:Connect(function()
 	Fly.up, Fly.down = false, false
 	Fly.stop()
 end)
 
---------------------------------------------------------------------
--- HUD Fly (kecil, bisa digeser)
---------------------------------------------------------------------
 local flyFrame = make("Frame", {
 	Size = UDim2.new(0, 220, 0, 164),
 	Position = UDim2.new(0, 12, 0.5, -82),
@@ -435,7 +488,6 @@ decButton.MouseButton1Click:Connect(function()
 	setFlyUI()
 end)
 
--- Tahan tombol untuk naik / turun (jalan di touch & mouse)
 local function holdButton(btn, key)
 	btn.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1
@@ -458,9 +510,6 @@ flyClose.MouseButton1Click:Connect(function()
 	flyFrame.Visible = false
 end)
 
---------------------------------------------------------------------
--- Tombol "Fly" di grid Home
---------------------------------------------------------------------
 flyGridButton.MouseButton1Click:Connect(function()
 	flyFrame.Visible = not flyFrame.Visible
 	if not flyFrame.Visible then
@@ -468,9 +517,6 @@ flyGridButton.MouseButton1Click:Connect(function()
 	end
 end)
 
---------------------------------------------------------------------
--- FITUR: INF JUMP (lompat terus di udara)
---------------------------------------------------------------------
 local infJumpOn = false
 local infJumpButton = addFeatureButton("Inf Jump", 2)
 
@@ -488,12 +534,9 @@ infJumpButton.MouseButton1Click:Connect(function()
 	showNotification(infJumpOn and "Inf Jump: ON" or "Inf Jump: OFF")
 end)
 
---------------------------------------------------------------------
--- FITUR: NO CLIP (tembus tembok)
---------------------------------------------------------------------
 local noClipOn = false
 local noClipConn
-local noClipChanged = {} -- part -> true (part yang CanCollide-nya kita matikan)
+local noClipChanged = {}
 local noClipButton = addFeatureButton("No Clip", 3)
 
 local function stopNoClip()
@@ -529,19 +572,14 @@ noClipButton.MouseButton1Click:Connect(function()
 	showNotification("No Clip: ON")
 end)
 
--- Karakter baru: bersihkan daftar part lama (No Clip tetap jalan)
 player.CharacterAdded:Connect(function()
 	noClipChanged = {}
 end)
 
---------------------------------------------------------------------
--- Pembuat HUD angka (dipakai Speed & Tpwalk)
--- cfg: title, default, min, max, step, gridOrder, position, onTick, onStart, onStop
---------------------------------------------------------------------
 local function makeValueFeature(cfg)
 	local feature = { enabled = false, value = cfg.default }
 	local conn
-	local gridButton = addFeatureButton(cfg.title, cfg.gridOrder)
+	local gridButton = addFeatureButton(cfg.gridText or cfg.title, cfg.gridOrder, cfg.gridParent)
 
 	local frame = make("Frame", {
 		Size = UDim2.new(0, 220, 0, 126),
@@ -586,12 +624,12 @@ local function makeValueFeature(cfg)
 		Text = cfg.title .. ": OFF",
 		TextColor3 = COLORS.text,
 		Font = Enum.Font.SourceSansBold,
-		TextSize = 20,
+		TextScaled = true,
 		ZIndex = 6,
 	}, frame)
+	make("UITextSizeConstraint", { MaxTextSize = 20, MinTextSize = 10 }, toggleBtn)
 	corner(toggleBtn, 8)
 
-	-- Kotak angka: bisa diketik langsung
 	local valueBox = make("TextBox", {
 		Size = UDim2.new(0, 72, 0, 40),
 		Position = UDim2.new(0, 138, 0, 38),
@@ -619,8 +657,8 @@ local function makeValueFeature(cfg)
 		corner(b, 8)
 		return b
 	end
-	local incBtn = makeBtn("Speed +", COLORS.green, 10)
-	local decBtn = makeBtn("Speed -", COLORS.red, 115)
+	local incBtn = makeBtn(cfg.incText or "Speed +", COLORS.green, 10)
+	local decBtn = makeBtn(cfg.decText or "Speed -", COLORS.red, 115)
 
 	local function refresh()
 		toggleBtn.Text = cfg.title .. (feature.enabled and ": ON" or ": OFF")
@@ -675,9 +713,6 @@ local function makeValueFeature(cfg)
 	return feature
 end
 
---------------------------------------------------------------------
--- FITUR: SPEED (ubah WalkSpeed, dijaga tiap frame)
---------------------------------------------------------------------
 local originalWalkSpeed = 16
 local SpeedFeature = makeValueFeature({
 	title = "Speed",
@@ -702,9 +737,6 @@ local SpeedFeature = makeValueFeature({
 	end,
 })
 
---------------------------------------------------------------------
--- FITUR: TPWALK (diadaptasi dari Infinite Yield: TranslateBy arah jalan)
---------------------------------------------------------------------
 local TpwalkFeature = makeValueFeature({
 	title = "Tpwalk",
 	default = 3,
@@ -722,10 +754,332 @@ local TpwalkFeature = makeValueFeature({
 	end,
 })
 
---------------------------------------------------------------------
--- Tutup semua
---------------------------------------------------------------------
+local function getOrigin()
+	local _, _, root = getParts()
+	if root then return root.Position end
+	local cam = workspace.CurrentCamera
+	return cam and cam.CFrame.Position
+end
+
+local function createEspRenderer(name, color)
+	local folder = make("Folder", { Name = name }, workspace.CurrentCamera or workspace)
+	local active = {}
+	local renderer = {}
+
+	local function destroyEntry(a)
+		if a.box then a.box:Destroy() end
+		if a.gui then a.gui:Destroy() end
+	end
+
+	local function build(e)
+		local ok, cf, size = pcall(function()
+			return e.model:GetBoundingBox()
+		end)
+		if not ok then return nil end
+		local box = make("BoxHandleAdornment", {
+			Adornee = e.root,
+			Size = size,
+			CFrame = e.root.CFrame:ToObjectSpace(cf),
+			Color3 = color,
+			Transparency = 0.6,
+			AlwaysOnTop = true,
+			ZIndex = 1,
+		}, folder)
+		local gui = make("BillboardGui", {
+			Adornee = e.root,
+			Size = UDim2.new(0, 120, 0, 32),
+			StudsOffsetWorldSpace = Vector3.new(0, size.Y / 2 + 1.5, 0),
+			AlwaysOnTop = true,
+			LightInfluence = 0,
+		}, folder)
+		local label = make("TextLabel", {
+			Size = UDim2.new(1, 0, 1, 0),
+			BackgroundTransparency = 1,
+			TextColor3 = color,
+			TextStrokeTransparency = 0.4,
+			Font = Enum.Font.SourceSansBold,
+			TextSize = 14,
+			Text = "",
+		}, gui)
+		return { box = box, gui = gui, label = label, root = e.root }
+	end
+
+	function renderer.update(list)
+		local seen = {}
+		for _, e in ipairs(list) do
+			seen[e.model] = true
+			local a = active[e.model]
+			if a and a.root ~= e.root then
+				destroyEntry(a)
+				a = nil
+				active[e.model] = nil
+			end
+			if not a then
+				a = build(e)
+				active[e.model] = a
+			end
+			if a then a.label.Text = e.text end
+		end
+		for model, a in pairs(active) do
+			if not seen[model] then
+				destroyEntry(a)
+				active[model] = nil
+			end
+		end
+	end
+
+	function renderer.destroy()
+		for model, a in pairs(active) do
+			destroyEntry(a)
+			active[model] = nil
+		end
+		folder:Destroy()
+	end
+
+	return renderer
+end
+
+local function sortAndCap(list, maxCount)
+	table.sort(list, function(a, b) return a.dist < b.dist end)
+	for i = #list, maxCount + 1, -1 do
+		list[i] = nil
+	end
+	return list
+end
+
+local playerRenderer, playerAccum = nil, 0
+
+local PlayerEsp = makeValueFeature({
+	title = "Player ESP",
+	gridParent = eyeGrid,
+	gridOrder = 1,
+	default = 300,
+	min = 50,
+	max = 2000,
+	step = 50,
+	incText = "Radius +",
+	decText = "Radius -",
+	anchor = Vector2.new(1, 0),
+	position = UDim2.new(1, -52, 0.5, -83),
+	onStart = function()
+		playerRenderer = createEspRenderer("NexCorePlayerESP", Color3.fromRGB(255, 60, 60))
+		playerAccum = 1
+	end,
+	onTick = function(dt, radius)
+		playerAccum += dt
+		if playerAccum < 0.2 then return end
+		playerAccum = 0
+
+		local origin = getOrigin()
+		if not origin or not playerRenderer then return end
+
+		local list = {}
+		for _, p in ipairs(Players:GetPlayers()) do
+			if p ~= player then
+				local char = p.Character
+				local root = char and char:FindFirstChild("HumanoidRootPart")
+				local hum = char and char:FindFirstChildOfClass("Humanoid")
+				if root and hum and hum.Health > 0 then
+					local d = (root.Position - origin).Magnitude
+					if d <= radius then
+						list[#list + 1] = {
+							model = char,
+							root = root,
+							dist = d,
+							text = p.DisplayName .. "\n" .. math.floor(d) .. " m",
+						}
+					end
+				end
+			end
+		end
+		playerRenderer.update(sortAndCap(list, 40))
+	end,
+	onStop = function()
+		if playerRenderer then
+			playerRenderer.destroy()
+			playerRenderer = nil
+		end
+	end,
+})
+
+local npcCache = {}
+local npcConns = {}
+local npcRenderer, npcAccum, npcScanToken = nil, 0, nil
+
+local function addNpc(hum)
+	local model = hum.Parent
+	if model and model:IsA("Model") and not Players:GetPlayerFromCharacter(model) then
+		npcCache[model] = { hum = hum }
+	end
+end
+
+local NpcEsp = makeValueFeature({
+	title = "NPC ESP",
+	gridParent = eyeGrid,
+	gridOrder = 2,
+	default = 200,
+	min = 50,
+	max = 2000,
+	step = 50,
+	incText = "Radius +",
+	decText = "Radius -",
+	anchor = Vector2.new(1, 0),
+	position = UDim2.new(1, -72, 0.5, -23),
+	onStart = function()
+		npcRenderer = createEspRenderer("NexCoreNPCESP", Color3.fromRGB(255, 220, 0))
+		npcCache = {}
+		npcAccum = 1
+
+		npcConns[#npcConns + 1] = workspace.DescendantAdded:Connect(function(d)
+			if d:IsA("Humanoid") then addNpc(d) end
+		end)
+		npcConns[#npcConns + 1] = workspace.DescendantRemoving:Connect(function(d)
+			if d:IsA("Humanoid") and d.Parent then npcCache[d.Parent] = nil end
+		end)
+
+		local token = {}
+		npcScanToken = token
+		task.spawn(function()
+			local all = workspace:GetDescendants()
+			for i, d in ipairs(all) do
+				if npcScanToken ~= token then return end
+				if d:IsA("Humanoid") then addNpc(d) end
+				if i % 3000 == 0 then task.wait() end
+			end
+		end)
+	end,
+	onTick = function(dt, radius)
+		npcAccum += dt
+		if npcAccum < 0.3 then return end
+		npcAccum = 0
+
+		local origin = getOrigin()
+		if not origin or not npcRenderer then return end
+
+		local list = {}
+		for model, data in pairs(npcCache) do
+			local hum = data.hum
+			if not model.Parent or hum.Parent ~= model then
+				npcCache[model] = nil
+			elseif hum.Health > 0 then
+				local root = data.root
+				if not root or not root.Parent then
+					root = model:FindFirstChild("HumanoidRootPart")
+						or model.PrimaryPart
+						or model:FindFirstChildWhichIsA("BasePart")
+					data.root = root
+				end
+				if root then
+					local d = (root.Position - origin).Magnitude
+					if d <= radius then
+						list[#list + 1] = {
+							model = model,
+							root = root,
+							dist = d,
+							text = model.Name .. "\n" .. math.floor(d) .. " m",
+						}
+					end
+				end
+			end
+		end
+		npcRenderer.update(sortAndCap(list, 25))
+	end,
+	onStop = function()
+		npcScanToken = nil
+		for _, c in ipairs(npcConns) do c:Disconnect() end
+		npcConns = {}
+		npcCache = {}
+		if npcRenderer then
+			npcRenderer.destroy()
+			npcRenderer = nil
+		end
+	end,
+})
+
+local Lighting = game:GetService("Lighting")
+local brightOn = false
+local brightConn
+local brightOrig
+local brightAccum = 0
+local brightButton = addFeatureButton("Brightness", 3, eyeGrid)
+
+local function saveLighting()
+	local atm = Lighting:FindFirstChildOfClass("Atmosphere")
+	brightOrig = {
+		Brightness = Lighting.Brightness,
+		ClockTime = Lighting.ClockTime,
+		FogStart = Lighting.FogStart,
+		FogEnd = Lighting.FogEnd,
+		GlobalShadows = Lighting.GlobalShadows,
+		Ambient = Lighting.Ambient,
+		OutdoorAmbient = Lighting.OutdoorAmbient,
+		atm = atm,
+		atmDensity = atm and atm.Density,
+		atmHaze = atm and atm.Haze,
+	}
+end
+
+local function applyBright()
+	Lighting.Brightness = 2
+	Lighting.ClockTime = 14
+	Lighting.FogStart = 1e8
+	Lighting.FogEnd = 1e9
+	Lighting.GlobalShadows = false
+	Lighting.Ambient = Color3.fromRGB(190, 190, 190)
+	Lighting.OutdoorAmbient = Color3.fromRGB(190, 190, 190)
+	local atm = Lighting:FindFirstChildOfClass("Atmosphere")
+	if atm then
+		atm.Density = 0
+		atm.Haze = 0
+	end
+end
+
+local function stopBright()
+	brightOn = false
+	if brightConn then brightConn:Disconnect() brightConn = nil end
+	if brightOrig then
+		local o = brightOrig
+		Lighting.Brightness = o.Brightness
+		Lighting.ClockTime = o.ClockTime
+		Lighting.FogStart = o.FogStart
+		Lighting.FogEnd = o.FogEnd
+		Lighting.GlobalShadows = o.GlobalShadows
+		Lighting.Ambient = o.Ambient
+		Lighting.OutdoorAmbient = o.OutdoorAmbient
+		if o.atm and o.atm.Parent then
+			o.atm.Density = o.atmDensity
+			o.atm.Haze = o.atmHaze
+		end
+		brightOrig = nil
+	end
+	setActive(brightButton, false)
+end
+
+brightButton.MouseButton1Click:Connect(function()
+	if brightOn then
+		stopBright()
+		showNotification("Brightness: OFF")
+		return
+	end
+	brightOn = true
+	saveLighting()
+	applyBright()
+	brightAccum = 0
+	brightConn = RunService.Heartbeat:Connect(function(dt)
+		brightAccum += dt
+		if brightAccum >= 0.5 then
+			brightAccum = 0
+			applyBright()
+		end
+	end)
+	setActive(brightButton, true)
+	showNotification("Brightness: ON")
+end)
+
 closeButton.MouseButton1Click:Connect(function()
+	PlayerEsp.stop()
+	NpcEsp.stop()
+	stopBright()
 	SpeedFeature.stop()
 	TpwalkFeature.stop()
 	Fly.stop()
