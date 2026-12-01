@@ -123,7 +123,7 @@ local homeButton = make("TextButton", {
 	Size = UDim2.new(0, 36, 0, 36),
 	Position = UDim2.new(0, 4, 0, 4),
 	BackgroundColor3 = COLORS.buttonActive,
-	Text = "🏠",
+	Text = "",
 	TextColor3 = COLORS.text,
 	Font = Enum.Font.SourceSansBold,
 	TextSize = 20,
@@ -135,13 +135,55 @@ local eyeButton = make("TextButton", {
 	Size = UDim2.new(0, 36, 0, 36),
 	Position = UDim2.new(0, 4, 0, 44),
 	BackgroundColor3 = COLORS.button,
-	Text = "👁️",
+	Text = "",
 	TextColor3 = COLORS.text,
 	Font = Enum.Font.SourceSansBold,
 	TextSize = 20,
 	AutoButtonColor = true,
 }, sidebar)
 corner(eyeButton, 6)
+
+local serverButton = make("TextButton", {
+	Size = UDim2.new(0, 36, 0, 36),
+	Position = UDim2.new(0, 4, 0, 84),
+	BackgroundColor3 = COLORS.button,
+	Text = "",
+	AutoButtonColor = true,
+}, sidebar)
+corner(serverButton, 6)
+
+local function iconPart(parent, size, pos, color, radius, rotation)
+	local f = make("Frame", {
+		Size = size,
+		Position = pos,
+		BackgroundColor3 = color,
+		BorderSizePixel = 0,
+		Rotation = rotation or 0,
+		ZIndex = 3,
+	}, parent)
+	if radius then corner(f, radius) end
+	return f
+end
+
+local ICON_WHITE = Color3.fromRGB(235, 235, 235)
+local ICON_DARK = Color3.fromRGB(45, 45, 45)
+
+do
+	iconPart(homeButton, UDim2.new(0, 14, 0, 14), UDim2.new(0, 11, 0, 7), ICON_WHITE, 2, 45)
+	iconPart(homeButton, UDim2.new(0, 16, 0, 12), UDim2.new(0, 10, 0, 18), ICON_WHITE, 2)
+	iconPart(homeButton, UDim2.new(0, 5, 0, 8), UDim2.new(0, 15, 0, 22), ICON_DARK, 1)
+
+	iconPart(eyeButton, UDim2.new(0, 24, 0, 13), UDim2.new(0, 6, 0, 11), ICON_WHITE, 7)
+	iconPart(eyeButton, UDim2.new(0, 11, 0, 11), UDim2.new(0, 12, 0, 12), ICON_DARK, 6)
+	iconPart(eyeButton, UDim2.new(0, 4, 0, 4), UDim2.new(0, 16, 0, 16), ICON_WHITE, 2)
+
+	for i = 0, 2 do
+		local y = 7 + i * 9
+		iconPart(serverButton, UDim2.new(0, 22, 0, 7), UDim2.new(0, 7, 0, y), ICON_WHITE, 2)
+		iconPart(serverButton, UDim2.new(0, 3, 0, 3), UDim2.new(0, 11, 0, y + 2), ICON_DARK, 2)
+		iconPart(serverButton, UDim2.new(0, 6, 0, 2), UDim2.new(0, 20, 0, y + 2.5), ICON_DARK, 1)
+	end
+end
 
 local contentFrame = make("Frame", {
 	Size = UDim2.new(1, -72, 1, -50),
@@ -156,6 +198,12 @@ local homePage = make("Frame", {
 }, contentFrame)
 
 local eyePage = make("Frame", {
+	Size = UDim2.new(1, 0, 1, 0),
+	BackgroundTransparency = 1,
+	Visible = false,
+}, contentFrame)
+
+local serverPage = make("Frame", {
 	Size = UDim2.new(1, 0, 1, 0),
 	BackgroundTransparency = 1,
 	Visible = false,
@@ -190,18 +238,23 @@ end
 
 pageLabel("Welcome back, " .. player.DisplayName, homePage)
 pageLabel("Visual", eyePage)
+pageLabel("Server", serverPage)
 
 local grid = pageGrid(homePage)
 local eyeGrid = pageGrid(eyePage)
+local serverGrid = pageGrid(serverPage)
 
 local function showPage(name)
 	homePage.Visible = (name == "home")
 	eyePage.Visible = (name == "eye")
+	serverPage.Visible = (name == "server")
 	homeButton.BackgroundColor3 = (name == "home") and COLORS.buttonActive or COLORS.button
 	eyeButton.BackgroundColor3 = (name == "eye") and COLORS.buttonActive or COLORS.button
+	serverButton.BackgroundColor3 = (name == "server") and COLORS.buttonActive or COLORS.button
 end
 homeButton.MouseButton1Click:Connect(function() showPage("home") end)
 eyeButton.MouseButton1Click:Connect(function() showPage("eye") end)
+serverButton.MouseButton1Click:Connect(function() showPage("server") end)
 
 local function addFeatureButton(text, order, parent)
 	local b = make("TextButton", {
@@ -1283,6 +1336,159 @@ lagButton.MouseButton1Click:Connect(function()
 
 	setActive(lagButton, true)
 	showNotification("Reduce Lag: ON")
+end)
+
+local TeleportService = game:GetService("TeleportService")
+local HttpService = game:GetService("HttpService")
+
+local hopBusy = false
+local triedServers = {}
+local rejoinButton = addFeatureButton("Rejoin", 1, serverGrid)
+local hopButton = addFeatureButton("ServerHop", 2, serverGrid)
+local fullHopButton = addFeatureButton("Full ServerHop", 3, serverGrid)
+
+local function httpGet(url)
+	local ok, res = pcall(function()
+		return game:HttpGet(url)
+	end)
+	if ok and type(res) == "string" and res ~= "" then
+		return res
+	end
+	local req = (syn and syn.request) or request or http_request or (http and http.request)
+	if req then
+		local ok2, r = pcall(function()
+			return req({ Url = url, Method = "GET" })
+		end)
+		if ok2 and r and r.Body then
+			return r.Body
+		end
+	end
+	return nil
+end
+
+local function fetchServers(order)
+	local url = "https://games.roblox.com/v1/games/" .. game.PlaceId
+		.. "/servers/Public?sortOrder=" .. order .. "&limit=100"
+	local body = httpGet(url)
+	if not body then return nil end
+	local ok, data = pcall(function()
+		return HttpService:JSONDecode(body)
+	end)
+	if ok and data and data.data then
+		return data.data
+	end
+	return nil
+end
+
+local function candidates(list, reserve)
+	local out = {}
+	for _, sv in ipairs(list) do
+		if sv.id ~= game.JobId
+			and not triedServers[sv.id]
+			and sv.playing
+			and sv.maxPlayers
+			and sv.playing < sv.maxPlayers - reserve then
+			out[#out + 1] = sv
+		end
+	end
+	return out
+end
+
+local function joinServer(sv)
+	triedServers[sv.id] = true
+	showNotification("Pindah server (" .. sv.playing .. "/" .. sv.maxPlayers .. ")...")
+	local ok = pcall(function()
+		TeleportService:TeleportToPlaceInstance(game.PlaceId, sv.id, player)
+	end)
+	return ok
+end
+
+local function runHop(button, picker)
+	if hopBusy then
+		showNotification("Masih memproses, tunggu sebentar.")
+		return
+	end
+	hopBusy = true
+	setActive(button, true)
+	showNotification("Mencari server...")
+	task.spawn(function()
+		local ok = false
+		local picked = picker()
+		if picked then
+			ok = joinServer(picked)
+		else
+			showNotification("Server yang cocok tidak ditemukan.")
+		end
+		if not ok then
+			setActive(button, false)
+			hopBusy = false
+		else
+			task.delay(8, function()
+				setActive(button, false)
+				hopBusy = false
+			end)
+		end
+	end)
+end
+
+hopButton.MouseButton1Click:Connect(function()
+	runHop(hopButton, function()
+		local list = fetchServers("Asc")
+		if not list then
+			showNotification("Gagal mengambil daftar server.")
+			return nil
+		end
+		local c = candidates(list, 0)
+		table.sort(c, function(a, b) return a.playing < b.playing end)
+		return c[1]
+	end)
+end)
+
+fullHopButton.MouseButton1Click:Connect(function()
+	runHop(fullHopButton, function()
+		local list = fetchServers("Desc")
+		if not list then
+			showNotification("Gagal mengambil daftar server.")
+			return nil
+		end
+		local c = candidates(list, 1)
+		table.sort(c, function(a, b) return a.playing > b.playing end)
+		for i = 1, math.min(#c, 25) do
+			local sv = c[i]
+			local pingOk = (sv.ping == nil) or sv.ping <= 150
+			local fpsOk = (sv.fps == nil) or sv.fps >= 40
+			if pingOk and fpsOk then
+				return sv
+			end
+		end
+		local best
+		for i = 1, math.min(#c, 10) do
+			local sv = c[i]
+			if not best or (sv.ping or 9e9) < (best.ping or 9e9) then
+				best = sv
+			end
+		end
+		return best
+	end)
+end)
+
+rejoinButton.MouseButton1Click:Connect(function()
+	if hopBusy then return end
+	hopBusy = true
+	setActive(rejoinButton, true)
+	showNotification("Rejoin...")
+	local ok = pcall(function()
+		TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, player)
+	end)
+	if not ok then
+		pcall(function()
+			TeleportService:Teleport(game.PlaceId, player)
+		end)
+	end
+	task.delay(8, function()
+		setActive(rejoinButton, false)
+		hopBusy = false
+	end)
 end)
 
 closeButton.MouseButton1Click:Connect(function()
