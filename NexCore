@@ -36,6 +36,8 @@ local COLORS = {
 	redSoft = Color3.fromRGB(255, 85, 85),
 	green = Color3.fromRGB(60, 170, 80),
 	blue = Color3.fromRGB(0, 120, 255),
+	purple = Color3.fromRGB(120, 60, 220),
+	purpleBorder = Color3.fromRGB(190, 140, 255),
 }
 
 --------------------------------------------------------------------
@@ -94,7 +96,7 @@ local titleBar = make("TextLabel", {
 	Font = Enum.Font.SourceSansBold,
 	TextSize = 18,
 	TextXAlignment = Enum.TextXAlignment.Left,
-	Text = "  NexCore",
+	Text = "  NexCore Universal",
 }, mainFrame)
 corner(titleBar, 8)
 
@@ -181,8 +183,24 @@ local function addFeatureButton(text, order)
 		LayoutOrder = order,
 	}, grid)
 	corner(b, 8)
-	return b
+	local stroke = make("UIStroke", {
+		Color = COLORS.purpleBorder,
+		Thickness = 2,
+		Enabled = false,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+	}, b)
+	b:SetAttribute("stroke", true)
+	return b, stroke
 end
+
+-- Ubah tampilan kotak: ungu + bingkai = ON, normal = OFF
+local function setActive(btn, on)
+	btn.BackgroundColor3 = on and COLORS.purple or COLORS.button
+	local stroke = btn:FindFirstChildOfClass("UIStroke")
+	if stroke then stroke.Enabled = on end
+end
+
+local flyGridButton = addFeatureButton("Fly", 1)
 
 local githubButton = make("TextButton", {
 	Size = UDim2.new(0, 150, 0, 24),
@@ -403,6 +421,7 @@ setFlyUI = function()
 	flyToggle.Text = Fly.enabled and "Fly: ON" or "Fly: OFF"
 	flyToggle.BackgroundColor3 = Fly.enabled and COLORS.green or COLORS.blue
 	speedLabel.Text = tostring(Fly.speed)
+	setActive(flyGridButton, Fly.enabled)
 end
 
 flyToggle.MouseButton1Click:Connect(Fly.toggle)
@@ -442,7 +461,6 @@ end)
 --------------------------------------------------------------------
 -- Tombol "Fly" di grid Home
 --------------------------------------------------------------------
-local flyGridButton = addFeatureButton("Fly", 1)
 flyGridButton.MouseButton1Click:Connect(function()
 	flyFrame.Visible = not flyFrame.Visible
 	if not flyFrame.Visible then
@@ -451,9 +469,77 @@ flyGridButton.MouseButton1Click:Connect(function()
 end)
 
 --------------------------------------------------------------------
+-- FITUR: INF JUMP (lompat terus di udara)
+--------------------------------------------------------------------
+local infJumpOn = false
+local infJumpButton = addFeatureButton("Inf Jump", 2)
+
+UserInputService.JumpRequest:Connect(function()
+	if not infJumpOn then return end
+	local _, hum = getParts()
+	if hum then
+		hum:ChangeState(Enum.HumanoidStateType.Jumping)
+	end
+end)
+
+infJumpButton.MouseButton1Click:Connect(function()
+	infJumpOn = not infJumpOn
+	setActive(infJumpButton, infJumpOn)
+	showNotification(infJumpOn and "Inf Jump: ON" or "Inf Jump: OFF")
+end)
+
+--------------------------------------------------------------------
+-- FITUR: NO CLIP (tembus tembok)
+--------------------------------------------------------------------
+local noClipOn = false
+local noClipConn
+local noClipChanged = {} -- part -> true (part yang CanCollide-nya kita matikan)
+local noClipButton = addFeatureButton("No Clip", 3)
+
+local function stopNoClip()
+	noClipOn = false
+	if noClipConn then noClipConn:Disconnect() noClipConn = nil end
+	for part in pairs(noClipChanged) do
+		if part and part.Parent then
+			part.CanCollide = true
+		end
+	end
+	noClipChanged = {}
+	setActive(noClipButton, false)
+end
+
+noClipButton.MouseButton1Click:Connect(function()
+	if noClipOn then
+		stopNoClip()
+		showNotification("No Clip: OFF")
+		return
+	end
+	noClipOn = true
+	setActive(noClipButton, true)
+	noClipConn = RunService.Stepped:Connect(function()
+		local char = player.Character
+		if not char then return end
+		for _, part in ipairs(char:GetDescendants()) do
+			if part:IsA("BasePart") and part.CanCollide then
+				noClipChanged[part] = true
+				part.CanCollide = false
+			end
+		end
+	end)
+	showNotification("No Clip: ON")
+end)
+
+-- Karakter baru: bersihkan daftar part lama (No Clip tetap jalan)
+player.CharacterAdded:Connect(function()
+	noClipChanged = {}
+end)
+
+--------------------------------------------------------------------
 -- Tutup semua
 --------------------------------------------------------------------
 closeButton.MouseButton1Click:Connect(function()
 	Fly.stop()
+	infJumpOn = false
+	stopNoClip()
 	screenGui:Destroy()
 end)
