@@ -1187,6 +1187,7 @@ local godConn
 local godHealthConn
 local godHum
 local godGuard
+local godRespawn
 local godButton = addFeatureButton("God Mode", 6, grid)
 
 local function removeGodGuard()
@@ -1211,8 +1212,41 @@ local function bindGodHumanoid(hum)
 	hum.Health = hum.MaxHealth
 end
 
+local function replaceHumanoid()
+	local cam = workspace.CurrentCamera
+	local char = player.Character
+	local old = char and char:FindFirstChildWhichIsA("Humanoid")
+	if not old then return false end
+
+	local camCf = cam.CFrame
+	local new = old:Clone()
+	new.Parent = char
+	player.Character = nil
+	new:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
+	new:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
+	new:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
+	new.BreakJointsOnDeath = true
+	old:Destroy()
+
+	task.wait()
+	player.Character = char
+	cam.CameraSubject = new
+	cam.CFrame = camCf
+	new.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+
+	local animate = char:FindFirstChild("Animate")
+	if animate then
+		animate.Disabled = true
+		task.wait()
+		animate.Disabled = false
+	end
+	new.Health = new.MaxHealth
+	return true
+end
+
 local function stopGod()
 	godOn = false
+	if godRespawn then godRespawn:Disconnect() godRespawn = nil end
 	if godConn then godConn:Disconnect() godConn = nil end
 	if godHealthConn then godHealthConn:Disconnect() godHealthConn = nil end
 	if godHum and godHum.Parent then
@@ -1232,8 +1266,20 @@ godButton.MouseButton1Click:Connect(function()
 		return
 	end
 	godOn = true
-	local _, hum = getParts()
-	bindGodHumanoid(hum)
+
+	task.spawn(function()
+		replaceHumanoid()
+		local _, h = getParts()
+		bindGodHumanoid(h)
+	end)
+
+	godRespawn = player.CharacterAdded:Connect(function()
+		task.wait(1)
+		if not godOn then return end
+		replaceHumanoid()
+		local _, h = getParts()
+		bindGodHumanoid(h)
+	end)
 
 	godConn = RunService.Heartbeat:Connect(function()
 		local _, h, root = getParts()
