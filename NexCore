@@ -1994,7 +1994,273 @@ sitButton.MouseButton1Click:Connect(function()
 	if hum then hum.Sit = true end
 end)
 
+local ProximityPromptService = game:GetService("ProximityPromptService")
+
+local function needFn(fn, name)
+	if not fn then
+		showNotification("Executor tidak mendukung " .. name)
+		return false
+	end
+	return true
+end
+
+local function forEachDescendant(className, callback, doneText)
+	task.spawn(function()
+		local count = 0
+		for i, d in ipairs(workspace:GetDescendants()) do
+			if d:IsA(className) then
+				count += 1
+				pcall(callback, d)
+			end
+			if i % 2000 == 0 then task.wait() end
+		end
+		showNotification(doneText .. ": " .. count)
+	end)
+end
+
+local fireCdButton = addFeatureButton("Fire Click", 11, exploitGrid)
+fireCdButton.MouseButton1Click:Connect(function()
+	if not needFn(fireclickdetector, "fireclickdetector") then return end
+	forEachDescendant("ClickDetector", function(d)
+		fireclickdetector(d)
+	end, "Click detector dipicu")
+end)
+
+local firePpButton = addFeatureButton("Fire Prompt", 12, exploitGrid)
+firePpButton.MouseButton1Click:Connect(function()
+	if not needFn(fireproximityprompt, "fireproximityprompt") then return end
+	forEachDescendant("ProximityPrompt", function(d)
+		fireproximityprompt(d)
+	end, "Prompt dipicu")
+end)
+
+local ppHoldConn
+local InstantPpToggle = makeToggleButton("Instant Prompt", 13, function()
+	if not needFn(fireproximityprompt, "fireproximityprompt") then return false end
+	ppHoldConn = ProximityPromptService.PromptButtonHoldBegan:Connect(function(prompt)
+		pcall(fireproximityprompt, prompt)
+	end)
+end, function()
+	if ppHoldConn then ppHoldConn:Disconnect() ppHoldConn = nil end
+end)
+
+local ppLimitButton = addFeatureButton("No Prompt Limit", 14, exploitGrid)
+ppLimitButton.MouseButton1Click:Connect(function()
+	forEachDescendant("ProximityPrompt", function(d)
+		d.MaxActivationDistance = math.huge
+	end, "Jarak prompt dibuka")
+end)
+
+local cdLimitButton = addFeatureButton("No Click Limit", 15, exploitGrid)
+cdLimitButton.MouseButton1Click:Connect(function()
+	forEachDescendant("ClickDetector", function(d)
+		d.MaxActivationDistance = math.huge
+	end, "Jarak click dibuka")
+end)
+
+local touchAllButton = addFeatureButton("Touch All", 16, exploitGrid)
+touchAllButton.MouseButton1Click:Connect(function()
+	if not needFn(firetouchinterest, "firetouchinterest") then return end
+	local _, _, root = getParts()
+	if not root then return end
+	task.spawn(function()
+		local count = 0
+		for i, d in ipairs(workspace:GetDescendants()) do
+			if d:IsA("TouchTransmitter") and d.Parent and d.Parent:IsA("BasePart") then
+				count += 1
+				local part = d.Parent
+				pcall(function()
+					firetouchinterest(part, root, 1)
+					firetouchinterest(part, root, 0)
+				end)
+			end
+			if i % 1000 == 0 then task.wait() end
+		end
+		showNotification("Touch dipicu: " .. count)
+	end)
+end)
+
+local grabConn
+local GrabToolsToggle = makeToggleButton("Grab Tools", 17, function()
+	local function grab(child)
+		local _, hum = getParts()
+		if hum and child:IsA("BackpackItem") and child:FindFirstChild("Handle") then
+			pcall(function() hum:EquipTool(child) end)
+		end
+	end
+	for _, child in ipairs(workspace:GetChildren()) do
+		grab(child)
+	end
+	grabConn = workspace.ChildAdded:Connect(grab)
+end, function()
+	if grabConn then grabConn:Disconnect() grabConn = nil end
+end)
+
+local equipButton = addFeatureButton("Equip Tools", 18, exploitGrid)
+equipButton.MouseButton1Click:Connect(function()
+	local _, hum = getParts()
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	if not (hum and backpack) then return end
+	for _, tool in ipairs(backpack:GetChildren()) do
+		if tool:IsA("Tool") then
+			pcall(function() hum:EquipTool(tool) end)
+		end
+	end
+end)
+
+local floatConn
+local floatPart
+local floatInputConn
+local floatOffset = -3.1
+local FloatToggle = makeToggleButton("Float", 19, function()
+	floatOffset = -3.1
+	floatConn = RunService.Heartbeat:Connect(function()
+		local char, _, root = getParts()
+		if not root then return end
+		if not floatPart or not floatPart.Parent then
+			floatPart = make("Part", {
+				Name = "NexCoreFloat",
+				Size = Vector3.new(4, 0.4, 4),
+				Transparency = 1,
+				Anchored = true,
+			}, char)
+		end
+		floatPart.CFrame = root.CFrame * CFrame.new(0, floatOffset, 0)
+	end)
+	floatInputConn = UserInputService.InputBegan:Connect(function(input, processed)
+		if processed then return end
+		if input.KeyCode == Enum.KeyCode.E then
+			floatOffset += 0.5
+		elseif input.KeyCode == Enum.KeyCode.Q then
+			floatOffset -= 0.5
+		end
+	end)
+end, function()
+	if floatConn then floatConn:Disconnect() floatConn = nil end
+	if floatInputConn then floatInputConn:Disconnect() floatInputConn = nil end
+	if floatPart then floatPart:Destroy() floatPart = nil end
+end)
+
+local refreshButton = addFeatureButton("Refresh", 20, exploitGrid)
+refreshButton.MouseButton1Click:Connect(function()
+	local char, hum, root = getParts()
+	if not (char and hum and root) then return end
+	if godOn then stopGod() end
+	local cf = root.CFrame
+	local conn
+	conn = player.CharacterAdded:Connect(function(newChar)
+		conn:Disconnect()
+		local r = newChar:WaitForChild("HumanoidRootPart", 5)
+		task.wait(0.15)
+		if r then r.CFrame = cf end
+	end)
+	hum.Health = 0
+	char:BreakJoints()
+end)
+
+local spawnCf
+local spawnConn
+local SpawnToggle = makeToggleButton("Spawn Point", 21, function()
+	local _, _, root = getParts()
+	if not root then return false end
+	spawnCf = root.CFrame
+	spawnConn = player.CharacterAdded:Connect(function(newChar)
+		local r = newChar:WaitForChild("HumanoidRootPart", 5)
+		if not r then return end
+		task.wait(0.15)
+		r.CFrame = spawnCf
+		task.wait(0.5)
+		if spawnCf and r.Parent then r.CFrame = spawnCf end
+	end)
+	showNotification("Spawn point diatur")
+end, function()
+	if spawnConn then spawnConn:Disconnect() spawnConn = nil end
+	spawnCf = nil
+end)
+
+local lastDeath
+local function trackDeath(char)
+	local hum = char:WaitForChild("Humanoid", 5)
+	local root = char:WaitForChild("HumanoidRootPart", 5)
+	if hum and root then
+		hum.Died:Connect(function()
+			lastDeath = root.CFrame
+		end)
+	end
+end
+if player.Character then task.spawn(trackDeath, player.Character) end
+player.CharacterAdded:Connect(trackDeath)
+
+local flashButton = addFeatureButton("Flashback", 22, exploitGrid)
+flashButton.MouseButton1Click:Connect(function()
+	if not lastDeath then
+		showNotification("Belum ada lokasi mati")
+		return
+	end
+	local _, hum, root = getParts()
+	if not root then return end
+	standUp(hum)
+	root.CFrame = lastDeath
+end)
+
+local wallConn
+local function bindWallTp()
+	if wallConn then wallConn:Disconnect() wallConn = nil end
+	local char, hum, root = getParts()
+	if not (char and hum and root) then return end
+	local torso = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
+	if not torso then return end
+	wallConn = torso.Touched:Connect(function(hit)
+		local c, h, r = getParts()
+		if not (c and h and r) then return end
+		if hit:IsA("BasePart") and not hit:IsDescendantOf(c) and hit.CanCollide
+			and hit.Position.Y > r.Position.Y - h.HipHeight then
+			local look = r.CFrame.LookVector
+			r.CFrame = hit.CFrame * CFrame.new(look.X, hit.Size.Y / 2 + h.HipHeight, look.Z)
+		end
+	end)
+end
+
+local wallRespawn
+local WallToggle = makeToggleButton("Wall TP", 23, function()
+	bindWallTp()
+	wallRespawn = player.CharacterAdded:Connect(function()
+		task.wait(0.5)
+		bindWallTp()
+	end)
+end, function()
+	if wallConn then wallConn:Disconnect() wallConn = nil end
+	if wallRespawn then wallRespawn:Disconnect() wallRespawn = nil end
+end)
+
+local clickToken
+local AutoClickToggle = makeToggleButton("Auto Click", 24, function()
+	local token = {}
+	clickToken = token
+	task.spawn(function()
+		while clickToken == token do
+			pcall(function()
+				if mouse1click then
+					mouse1click()
+				else
+					VirtualUser:CaptureController()
+					VirtualUser:ClickButton1(Vector2.new(0, 0))
+				end
+			end)
+			task.wait(0.1)
+		end
+	end)
+end, function()
+	clickToken = nil
+end)
+
 closeButton.MouseButton1Click:Connect(function()
+	InstantPpToggle.stop()
+	GrabToolsToggle.stop()
+	FloatToggle.stop()
+	SpawnToggle.stop()
+	WallToggle.stop()
+	AutoClickToggle.stop()
 	ViewToggle.stop()
 	FollowToggle.stop()
 	WalkToggle.stop()
