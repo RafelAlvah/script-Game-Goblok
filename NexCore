@@ -1491,7 +1491,204 @@ rejoinButton.MouseButton1Click:Connect(function()
 	end)
 end)
 
+local tpButton = addFeatureButton("Teleport", 4, serverGrid)
+local tpSlots = {}
+
+local tpFrame = make("Frame", {
+	Size = UDim2.new(0, 250, 0, 176),
+	Position = UDim2.new(0, 12, 0.5, -88),
+	BackgroundColor3 = COLORS.main,
+	Active = true,
+	Draggable = true,
+	Visible = false,
+	ZIndex = 5,
+}, screenGui)
+corner(tpFrame, 8)
+
+local tpTitle = make("TextLabel", {
+	Size = UDim2.new(1, 0, 0, 30),
+	BackgroundColor3 = COLORS.bar,
+	TextColor3 = COLORS.text,
+	Font = Enum.Font.SourceSansBold,
+	TextSize = 16,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "  Teleport",
+	ZIndex = 5,
+}, tpFrame)
+corner(tpTitle, 8)
+
+local tpClose = make("TextButton", {
+	Size = UDim2.new(0, 26, 0, 22),
+	Position = UDim2.new(1, -32, 0, 4),
+	BackgroundColor3 = COLORS.red,
+	Text = "X",
+	TextColor3 = COLORS.text,
+	Font = Enum.Font.SourceSansBold,
+	TextSize = 16,
+	ZIndex = 6,
+}, tpTitle)
+corner(tpClose, 6)
+
+local function formatPos(cf)
+	local p = cf.Position
+	return string.format("%.1f, %.1f, %.1f", p.X, p.Y, p.Z)
+end
+
+local function buildTpSlot(i)
+	local slot = { cf = nil }
+	tpSlots[i] = slot
+
+	local row = make("Frame", {
+		Size = UDim2.new(0, 230, 0, 60),
+		Position = UDim2.new(0, 10, 0, 38 + (i - 1) * 68),
+		BackgroundColor3 = COLORS.panel,
+		ZIndex = 6,
+	}, tpFrame)
+	corner(row, 8)
+
+	make("TextLabel", {
+		Size = UDim2.new(0, 50, 0, 22),
+		Position = UDim2.new(0, 8, 0, 3),
+		BackgroundTransparency = 1,
+		TextColor3 = COLORS.text,
+		Font = Enum.Font.SourceSansBold,
+		TextSize = 15,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = "Slot " .. i,
+		ZIndex = 7,
+	}, row)
+
+	local coords = make("TextLabel", {
+		Size = UDim2.new(0, 164, 0, 22),
+		Position = UDim2.new(0, 58, 0, 3),
+		BackgroundTransparency = 1,
+		TextColor3 = Color3.fromRGB(190, 190, 190),
+		Font = Enum.Font.SourceSans,
+		TextSize = 14,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Text = "belum diatur",
+		ZIndex = 7,
+	}, row)
+
+	local function rowButton(text, color, x)
+		local b = make("TextButton", {
+			Size = UDim2.new(0, 68, 0, 26),
+			Position = UDim2.new(0, x, 0, 28),
+			BackgroundColor3 = color,
+			Text = text,
+			TextColor3 = COLORS.text,
+			Font = Enum.Font.SourceSansBold,
+			TextSize = 15,
+			ZIndex = 7,
+		}, row)
+		corner(b, 6)
+		return b
+	end
+
+	local grab = rowButton("Grab", COLORS.blue, 8)
+	local go = rowButton("TP", COLORS.green, 82)
+	local copy = rowButton("Copy", COLORS.button, 156)
+
+	grab.MouseButton1Click:Connect(function()
+		local _, _, root = getParts()
+		if not root then
+			showNotification("Karakter belum siap.")
+			return
+		end
+		slot.cf = root.CFrame
+		coords.Text = formatPos(slot.cf)
+		showNotification("Slot " .. i .. " tersimpan")
+	end)
+
+	go.MouseButton1Click:Connect(function()
+		if not slot.cf then
+			showNotification("Slot " .. i .. " masih kosong")
+			return
+		end
+		local _, _, root = getParts()
+		if not root then return end
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.CFrame = slot.cf
+	end)
+
+	copy.MouseButton1Click:Connect(function()
+		if not slot.cf then
+			showNotification("Slot " .. i .. " masih kosong")
+			return
+		end
+		local ok = pcall(function()
+			setclipboard(formatPos(slot.cf))
+		end)
+		showNotification(ok and "Koordinat disalin" or "Gagal menyalin")
+	end)
+end
+
+buildTpSlot(1)
+buildTpSlot(2)
+
+tpButton.MouseButton1Click:Connect(function()
+	tpFrame.Visible = not tpFrame.Visible
+	setActive(tpButton, tpFrame.Visible)
+end)
+
+tpClose.MouseButton1Click:Connect(function()
+	tpFrame.Visible = false
+	setActive(tpButton, false)
+end)
+
+local VirtualUser = game:GetService("VirtualUser")
+local afkOn = false
+local afkConn
+local afkToken
+local afkButton = addFeatureButton("Anti AFK", 5, serverGrid)
+
+local function stopAfk()
+	afkOn = false
+	afkToken = nil
+	if afkConn then afkConn:Disconnect() afkConn = nil end
+	setActive(afkButton, false)
+end
+
+afkButton.MouseButton1Click:Connect(function()
+	if afkOn then
+		stopAfk()
+		showNotification("Anti AFK: OFF")
+		return
+	end
+	afkOn = true
+
+	afkConn = player.Idled:Connect(function()
+		pcall(function()
+			VirtualUser:CaptureController()
+			VirtualUser:ClickButton2(Vector2.new(0, 0))
+		end)
+	end)
+
+	local token = {}
+	afkToken = token
+	task.spawn(function()
+		while afkToken == token do
+			task.wait(50)
+			if afkToken ~= token then break end
+			pcall(function()
+				VirtualUser:CaptureController()
+				VirtualUser:ClickButton2(Vector2.new(0, 0))
+			end)
+			local _, hum = getParts()
+			if hum and not Fly.enabled and hum.MoveDirection.Magnitude == 0 then
+				hum:Move(Vector3.new(0, 0, -1), true)
+				task.wait(0.15)
+				hum:Move(Vector3.zero, true)
+			end
+		end
+	end)
+
+	setActive(afkButton, true)
+	showNotification("Anti AFK: ON")
+end)
+
 closeButton.MouseButton1Click:Connect(function()
+	stopAfk()
 	stopGod()
 	stopLag()
 	PlayerEsp.stop()
