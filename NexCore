@@ -922,6 +922,166 @@ cleanups[#cleanups + 1] = TpwalkFeature.stop
 end
 
 do
+local ghostOn = false
+local ghostBusy = false
+local realChar, ghostClone
+local ghostFrozen = {}
+local ghostDiedConn
+local GHOST_SKY = CFrame.new(0, 50000, 0)
+local ghostButton = addFeatureButton("Ghost", 6)
+
+local function freezeReal(char)
+	ghostFrozen = {}
+	for _, part in ipairs(char:GetDescendants()) do
+		if part:IsA("BasePart") then
+			ghostFrozen[part] = { Anchored = part.Anchored, CanCollide = part.CanCollide }
+			part.CanCollide = false
+			part.Anchored = true
+		end
+	end
+	local animate = char:FindFirstChild("Animate")
+	if animate then animate.Enabled = false end
+end
+
+local function unfreezeReal(char)
+	for part, st in pairs(ghostFrozen) do
+		if part and part.Parent then
+			part.Anchored = st.Anchored
+			part.CanCollide = st.CanCollide
+		end
+	end
+	ghostFrozen = {}
+	local animate = char and char:FindFirstChild("Animate")
+	if animate then animate.Enabled = true end
+end
+
+local function resetGhostState()
+	ghostOn = false
+	ghostBusy = false
+	realChar, ghostClone = nil, nil
+	ghostFrozen = {}
+	if ghostDiedConn then ghostDiedConn:Disconnect() ghostDiedConn = nil end
+	setActive(ghostButton, false)
+end
+
+local function startGhost()
+	local char, hum, root = getParts()
+	if not (char and hum and root) or hum.Health <= 0 then
+		showNotification("Karakter belum siap.")
+		return
+	end
+	ghostBusy = true
+	pcall(function() Fly.stop() end)
+
+	char.Archivable = true
+	local clone = char:Clone()
+	local cloneHum = clone and clone:FindFirstChildOfClass("Humanoid")
+	if not (clone and cloneHum) then
+		if clone then clone:Destroy() end
+		ghostBusy = false
+		showNotification("Ghost gagal dibuat.")
+		return
+	end
+
+	for _, v in ipairs(clone:GetDescendants()) do
+		if v:IsA("BodyMover") then
+			v:Destroy()
+		elseif v:IsA("BasePart") and v.Name ~= "HumanoidRootPart" then
+			v.Material = Enum.Material.ForceField
+			v.Color = Color3.fromRGB(255, 255, 255)
+			v.Transparency = 0.5
+		elseif v:IsA("Decal") then
+			v.Transparency = 0.5
+		end
+	end
+	clone.Parent = workspace
+
+	local cam = workspace.CurrentCamera
+	if cam then cam.CameraSubject = cloneHum end
+
+	char:PivotTo(GHOST_SKY)
+	task.wait(0.1)
+
+	if player.Character ~= char or not char.Parent then
+		clone:Destroy()
+		ghostBusy = false
+		return
+	end
+
+	realChar, ghostClone = char, clone
+	freezeReal(char)
+
+	replacedChars[char] = true
+	replacedChars[clone] = true
+	player.Character = clone
+
+	ghostDiedConn = cloneHum.Died:Connect(function()
+		showNotification("Ghost mati, respawn...")
+	end)
+	ghostOn = true
+	ghostBusy = false
+	setActive(ghostButton, true)
+end
+
+local function stopGhost()
+	local real, clone = realChar, ghostClone
+	if not (real and clone) then
+		resetGhostState()
+		return
+	end
+	ghostBusy = true
+
+	local cloneRoot = clone:FindFirstChild("HumanoidRootPart")
+	local cf = cloneRoot and cloneRoot.CFrame
+	local realHum = real:FindFirstChildOfClass("Humanoid")
+	local realRoot = real:FindFirstChild("HumanoidRootPart")
+
+	if real.Parent and realHum and realRoot and cf then
+		replacedChars[real] = true
+		player.Character = real
+		local cam = workspace.CurrentCamera
+		if cam then cam.CameraSubject = realHum end
+		clone:Destroy()
+		unfreezeReal(real)
+		real:PivotTo(cf)
+		realRoot.AssemblyLinearVelocity = Vector3.zero
+		realRoot.AssemblyAngularVelocity = Vector3.zero
+	else
+		local cloneHum = clone:FindFirstChildOfClass("Humanoid")
+		if cloneHum then cloneHum.Health = 0 end
+		if real.Parent then real:Destroy() end
+	end
+	resetGhostState()
+end
+
+ghostButton.MouseButton1Click:Connect(function()
+	if ghostBusy then return end
+	if ghostOn then
+		stopGhost()
+		showNotification("Ghost: OFF")
+	else
+		startGhost()
+		if ghostOn then showNotification("Ghost: ON") end
+	end
+end)
+
+track(player.CharacterAdded:Connect(function(char)
+	if replacedChars[char] then return end
+	if ghostOn or realChar then
+		if realChar and realChar.Parent then realChar:Destroy() end
+		if ghostClone and ghostClone.Parent and ghostClone ~= char then ghostClone:Destroy() end
+		resetGhostState()
+	end
+end))
+
+cleanups[#cleanups + 1] = function()
+	if ghostOn and realChar and ghostClone and player.Character == ghostClone then
+		pcall(stopGhost)
+	end
+end
+end
+
+do
 local function getOrigin()
 	local _, _, root = getParts()
 	if root then return root.Position end
