@@ -1668,7 +1668,7 @@ local nameBox = make("TextBox", {
 corner(nameBox, 6)
 
 local exploitGrid = make("ScrollingFrame", {
-	Size = UDim2.new(1, -20, 1, -106),
+	Size = UDim2.new(1, -20, 1, -72),
 	Position = UDim2.new(0, 10, 0, 66),
 	BackgroundTransparency = 1,
 	BorderSizePixel = 0,
@@ -2085,7 +2085,8 @@ end)
 
 local GuiService = game:GetService("GuiService")
 local GITHUB_URL = "https://github.com/RafelAlvah/script-Game-Goblok"
-local INSTAGRAM_URL = ""
+local INSTAGRAM_URL = "https://www.instagram.com/rafel_pratama21?fqnt=MWFpd2NubG1keDZleg=="
+local GITHUB_LOGO_B64 = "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"
 
 local function openLink(url, label)
 	if url == "" then
@@ -2231,7 +2232,62 @@ local function drawInstagram(holder)
 	corner(dot, 2)
 end
 
-local githubLink = linkButton("GitHub", 10, drawCat)
+local B64_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+local B64_MAP = {}
+for i = 1, #B64_CHARS do
+	B64_MAP[B64_CHARS:byte(i)] = i - 1
+end
+
+local function b64decode(str)
+	local out = {}
+	local n, bits = 0, 0
+	for i = 1, #str do
+		local v = B64_MAP[str:byte(i)]
+		if v then
+			n = n * 64 + v
+			bits += 6
+			if bits >= 8 then
+				bits -= 8
+				local divisor = 2 ^ bits
+				out[#out + 1] = string.char(math.floor(n / divisor) % 256)
+				n = n % divisor
+			end
+		end
+	end
+	return table.concat(out)
+end
+
+local githubAsset
+local function loadGithubLogo()
+	if githubAsset then return githubAsset end
+	local getAsset = getcustomasset or getsynasset
+	if not (writefile and getAsset) then return nil end
+	local ok, asset = pcall(function()
+		writefile("nexcore_github.png", b64decode(GITHUB_LOGO_B64))
+		return getAsset("nexcore_github.png")
+	end)
+	if ok and asset then
+		githubAsset = asset
+		return asset
+	end
+	return nil
+end
+
+local function drawGithub(holder)
+	local asset = loadGithubLogo()
+	if asset then
+		make("ImageLabel", {
+			Size = UDim2.new(1, 0, 1, 0),
+			BackgroundTransparency = 1,
+			Image = asset,
+			ZIndex = 4,
+		}, holder)
+	else
+		drawCat(holder)
+	end
+end
+
+local githubLink = linkButton("GitHub", 10, drawGithub)
 local instagramLink = linkButton("Instagram", 147, drawInstagram)
 
 githubLink.MouseButton1Click:Connect(function()
