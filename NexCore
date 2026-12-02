@@ -1651,8 +1651,6 @@ afkButton.MouseButton1Click:Connect(function()
 	showNotification("Anti AFK: ON")
 end)
 
-local TweenService = game:GetService("TweenService")
-
 local nameBox = make("TextBox", {
 	Size = UDim2.new(1, -20, 0, 26),
 	Position = UDim2.new(0, 10, 0, 34),
@@ -1760,24 +1758,6 @@ gotoButton.MouseButton1Click:Connect(function()
 	root.AssemblyLinearVelocity = Vector3.zero
 end)
 
-local tweenButton = addFeatureButton("Tween Goto", 2, exploitGrid)
-tweenButton.MouseButton1Click:Connect(function()
-	local p = targetPlayer()
-	if not p then return end
-	local tr = targetRoot(p)
-	local _, hum, root = getParts()
-	if not (tr and root) then
-		showNotification("Karakter target belum siap")
-		return
-	end
-	standUp(hum)
-	local dist = (tr.Position - root.Position).Magnitude
-	local time = math.clamp(dist / 150, 0.3, 6)
-	TweenService:Create(root, TweenInfo.new(time, Enum.EasingStyle.Linear), {
-		CFrame = tr.CFrame + Vector3.new(3, 1, 0),
-	}):Play()
-end)
-
 local viewConn
 local viewTarget
 local ViewToggle = makeToggleButton("View", 3, function()
@@ -1826,100 +1806,6 @@ local FollowToggle = makeToggleButton("Follow", 4, function()
 end, function()
 	if followConn then followConn:Disconnect() followConn = nil end
 end)
-
-local walkConn
-local WalkToggle = makeToggleButton("Walk To", 5, function()
-	local p = targetPlayer()
-	if not p then return false end
-	local _, hum = getParts()
-	standUp(hum)
-	walkConn = RunService.Heartbeat:Connect(function()
-		local tr = targetRoot(p)
-		local _, h = getParts()
-		if not p.Parent or not tr or not h then
-			if walkConn then walkConn:Disconnect() walkConn = nil end
-			return
-		end
-		h:MoveTo(tr.Position)
-	end)
-end, function()
-	if walkConn then walkConn:Disconnect() walkConn = nil end
-	local _, hum, root = getParts()
-	if hum and root then hum:MoveTo(root.Position) end
-end)
-
-local clickTpConn
-local ClickTpToggle = makeToggleButton("Click TP", 6, function()
-	clickTpConn = UserInputService.InputBegan:Connect(function(input, processed)
-		if processed then return end
-		local cam = workspace.CurrentCamera
-		local ray
-		if input.UserInputType == Enum.UserInputType.Touch then
-			ray = cam:ScreenPointToRay(input.Position.X, input.Position.Y)
-		elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
-			local m = UserInputService:GetMouseLocation()
-			ray = cam:ViewportPointToRay(m.X, m.Y)
-		else
-			return
-		end
-		local char, _, root = getParts()
-		if not root then return end
-		local params = RaycastParams.new()
-		params.FilterType = Enum.RaycastFilterType.Exclude
-		params.FilterDescendantsInstances = { char }
-		local hit = workspace:Raycast(ray.Origin, ray.Direction * 2000, params)
-		if hit then
-			root.CFrame = CFrame.new(hit.Position + Vector3.new(0, 3, 0))
-			root.AssemblyLinearVelocity = Vector3.zero
-		end
-	end)
-end, function()
-	if clickTpConn then clickTpConn:Disconnect() clickTpConn = nil end
-end)
-
-local spinObj
-local SpinToggle = makeToggleButton("Spin", 7, function()
-	local _, _, root = getParts()
-	if not root then return false end
-	spinObj = make("BodyAngularVelocity", {
-		MaxTorque = Vector3.new(0, 9e9, 0),
-		AngularVelocity = Vector3.new(0, 20, 0),
-		P = 1e5,
-	}, root)
-end, function()
-	if spinObj then spinObj:Destroy() spinObj = nil end
-end)
-
-local savedGravity
-local GravityToggle = makeToggleButton("Low Gravity", 8, function()
-	savedGravity = workspace.Gravity
-	workspace.Gravity = 50
-end, function()
-	if savedGravity then workspace.Gravity = savedGravity end
-end)
-
-local jumpConn
-local savedJump
-local JumpToggle = makeToggleButton("High Jump", 9, function()
-	local _, hum = getParts()
-	if not hum then return false end
-	savedJump = { use = hum.UseJumpPower, power = hum.JumpPower }
-	jumpConn = RunService.Heartbeat:Connect(function()
-		local _, h = getParts()
-		if h then
-			h.UseJumpPower = true
-			h.JumpPower = 120
-		end
-	end)
-end, function()
-	if jumpConn then jumpConn:Disconnect() jumpConn = nil end
-	local _, hum = getParts()
-	if hum and savedJump then
-		hum.UseJumpPower = savedJump.use
-		hum.JumpPower = savedJump.power
-	end
-end)
-
 
 local ProximityPromptService = game:GetService("ProximityPromptService")
 
@@ -2004,52 +1890,6 @@ refreshButton.MouseButton1Click:Connect(function()
 	end)
 	hum.Health = 0
 	char:BreakJoints()
-end)
-
-local spawnCf
-local spawnConn
-local SpawnToggle = makeToggleButton("Spawn Point", 21, function()
-	local _, _, root = getParts()
-	if not root then return false end
-	spawnCf = root.CFrame
-	spawnConn = player.CharacterAdded:Connect(function(newChar)
-		if replacedChars[newChar] then return end
-		local r = newChar:WaitForChild("HumanoidRootPart", 5)
-		if not r then return end
-		task.wait(0.15)
-		r.CFrame = spawnCf
-		task.wait(0.5)
-		if spawnCf and r.Parent then r.CFrame = spawnCf end
-	end)
-	showNotification("Spawn point diatur")
-end, function()
-	if spawnConn then spawnConn:Disconnect() spawnConn = nil end
-	spawnCf = nil
-end)
-
-local lastDeath
-local function trackDeath(char)
-	local hum = char:WaitForChild("Humanoid", 5)
-	local root = char:WaitForChild("HumanoidRootPart", 5)
-	if hum and root then
-		hum.Died:Connect(function()
-			lastDeath = root.CFrame
-		end)
-	end
-end
-if player.Character then task.spawn(trackDeath, player.Character) end
-player.CharacterAdded:Connect(trackDeath)
-
-local flashButton = addFeatureButton("Flashback", 22, exploitGrid)
-flashButton.MouseButton1Click:Connect(function()
-	if not lastDeath then
-		showNotification("Belum ada lokasi mati")
-		return
-	end
-	local _, hum, root = getParts()
-	if not root then return end
-	standUp(hum)
-	root.CFrame = lastDeath
 end)
 
 local wallConn
@@ -2301,15 +2141,9 @@ closeButton.MouseButton1Click:Connect(function()
 	InstantPpToggle.stop()
 	GrabToolsToggle.stop()
 	FloatToggle.stop()
-	SpawnToggle.stop()
 	WallToggle.stop()
 	ViewToggle.stop()
 	FollowToggle.stop()
-	WalkToggle.stop()
-	ClickTpToggle.stop()
-	SpinToggle.stop()
-	GravityToggle.stop()
-	JumpToggle.stop()
 	stopAfk()
 	stopLag()
 	PlayerEsp.stop()
