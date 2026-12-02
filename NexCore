@@ -1351,10 +1351,12 @@ local freecamDownBtn = freecamBtn("Turun", COLORS.button, 115, 124)
 local freecamTp = freecamBtn("TP ke sini", COLORS.purple, 10, 162)
 
 local function refreshFreecamUI()
-	freecamToggle.Text = freecamOn and "Free Cam: ON" or "Free Cam: OFF"
-	freecamToggle.BackgroundColor3 = freecamOn and COLORS.green or COLORS.blue
-	freecamSpeedLabel.Text = tostring(freecamSpeed)
-	setActive(freecamButton, freecamOn)
+	pcall(function()
+		freecamToggle.Text = freecamOn and "Free Cam: ON" or "Free Cam: OFF"
+		freecamToggle.BackgroundColor3 = freecamOn and COLORS.green or COLORS.blue
+		freecamSpeedLabel.Text = tostring(freecamSpeed)
+		setActive(freecamButton, freecamOn)
+	end)
 end
 
 
@@ -1463,7 +1465,7 @@ local function clearHoverMovers(char)
 	end
 end
 
-local function stopFreecam()
+local function stopFreecamCore()
 	if not freecamOn then return end
 	freecamOn = false
 	if freecamConn then freecamConn:Disconnect() freecamConn = nil end
@@ -1487,7 +1489,7 @@ local function stopFreecam()
 	refreshFreecamUI()
 end
 
-local function startFreecam()
+local function startFreecamCore()
 	if freecamOn then return end
 	local cam = workspace.CurrentCamera
 	local _, hum, root = getParts()
@@ -1495,7 +1497,6 @@ local function startFreecam()
 		showNotification("Karakter belum siap.")
 		return
 	end
-	initControls()
 	pcall(function() Fly.stop() end)
 	freecamOn = true
 	freecamAnchor = true
@@ -1637,6 +1638,47 @@ local function startFreecam()
 
 	refreshFreecamUI()
 end
+
+task.spawn(initControls)
+
+local function stopFreecam()
+	pcall(stopFreecamCore)
+	-- pastikan benar-benar bersih walau core error di tengah jalan
+	freecamOn = false
+	if freecamConn then pcall(function() freecamConn:Disconnect() end) freecamConn = nil end
+	if freecamInputBegan then pcall(function() freecamInputBegan:Disconnect() end) freecamInputBegan = nil end
+	if freecamInputChanged then pcall(function() freecamInputChanged:Disconnect() end) freecamInputChanged = nil end
+	if freecamInputEnded then pcall(function() freecamInputEnded:Disconnect() end) freecamInputEnded = nil end
+	pcall(function()
+		local cam = workspace.CurrentCamera
+		if cam.CameraType == Enum.CameraType.Scriptable and savedCamType then cam.CameraType = savedCamType end
+	end)
+	pcall(function() setDefaultControls(true) end)
+	pcall(resetStick)
+	lookTouch = nil
+	freecamUp, freecamDown = false, false
+	refreshFreecamUI()
+end
+
+local function startFreecam()
+	if freecamOn then return end
+	local ok, err = pcall(startFreecamCore)
+	if not ok then
+		warn("[NexCore] Free Cam error: " .. tostring(err))
+		stopFreecam()
+		showNotification("Free Cam gagal: " .. tostring(err))
+	end
+	refreshFreecamUI()
+end
+
+-- tombol selalu ngikutin status asli (kayak Fly): sinkron tiap frame
+local lastFcState, lastFcSpeed
+track(RunService.Heartbeat:Connect(function()
+	if lastFcState ~= freecamOn or lastFcSpeed ~= freecamSpeed then
+		lastFcState, lastFcSpeed = freecamOn, freecamSpeed
+		refreshFreecamUI()
+	end
+end))
 
 freecamToggle.MouseButton1Click:Connect(function()
 	if freecamOn then stopFreecam() else startFreecam() end
