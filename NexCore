@@ -116,22 +116,6 @@ local titleBar = make("TextLabel", {
 	Text = '  NexCore <font color="rgb(176,150,255)">Universal</font>',
 }, mainFrame)
 corner(titleBar, 10)
-local accent = make("Frame", {
-	Size = UDim2.new(1, -20, 0, 2),
-	Position = UDim2.new(0, 10, 1, -2),
-	BackgroundColor3 = COLORS.purple,
-	BorderSizePixel = 0,
-	ZIndex = 2,
-}, titleBar)
-make("UIGradient", {
-	Color = ColorSequence.new(COLORS.purple, COLORS.blue),
-	Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1),
-		NumberSequenceKeypoint.new(0.2, 0),
-		NumberSequenceKeypoint.new(0.8, 0),
-		NumberSequenceKeypoint.new(1, 1),
-	}),
-}, accent)
 
 local closeButton = make("TextButton", {
 	Size = UDim2.new(0, 26, 0, 22),
@@ -1259,140 +1243,6 @@ brightButton.MouseButton1Click:Connect(function()
 	showNotification("Brightness: ON")
 end)
 
-local godOn = false
-local godConn
-local godHealthConn
-local godHum
-local godGuard
-local godRespawn
-local godButton = addFeatureButton("God Mode", 6, grid)
-
-local function removeGodGuard()
-	if godGuard then
-		godGuard:Destroy()
-		godGuard = nil
-	end
-end
-
-local function bindGodHumanoid(hum)
-	if godHealthConn then godHealthConn:Disconnect() godHealthConn = nil end
-	godHum = hum
-	if not hum then return end
-	pcall(function()
-		hum:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
-	end)
-	godHealthConn = hum.HealthChanged:Connect(function(h)
-		if godOn and h < hum.MaxHealth then
-			hum.Health = hum.MaxHealth
-		end
-	end)
-	hum.Health = hum.MaxHealth
-end
-
-local function replaceHumanoid()
-	local cam = workspace.CurrentCamera
-	local char = player.Character
-	local old = char and char:FindFirstChildWhichIsA("Humanoid")
-	if not old then return false end
-
-	local camCf = cam.CFrame
-	local new = old:Clone()
-	new.Parent = char
-	player.Character = nil
-	new:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
-	new:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
-	new:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
-	new.BreakJointsOnDeath = true
-	old:Destroy()
-
-	task.wait()
-	replacedChars[char] = true
-	player.Character = char
-	cam.CameraSubject = new
-	cam.CFrame = camCf
-	new.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-
-	local animate = char:FindFirstChild("Animate")
-	if animate then
-		animate.Disabled = true
-		task.wait()
-		animate.Disabled = false
-	end
-	new.Health = new.MaxHealth
-	return true
-end
-
-local function stopGod()
-	godOn = false
-	if godRespawn then godRespawn:Disconnect() godRespawn = nil end
-	if godConn then godConn:Disconnect() godConn = nil end
-	if godHealthConn then godHealthConn:Disconnect() godHealthConn = nil end
-	if godHum and godHum.Parent then
-		pcall(function()
-			godHum:SetStateEnabled(Enum.HumanoidStateType.Dead, true)
-		end)
-	end
-	godHum = nil
-	removeGodGuard()
-	setActive(godButton, false)
-end
-
-godButton.MouseButton1Click:Connect(function()
-	if godOn then
-		stopGod()
-		showNotification("God Mode: OFF")
-		return
-	end
-	godOn = true
-
-	task.spawn(function()
-		replaceHumanoid()
-		local _, h = getParts()
-		bindGodHumanoid(h)
-	end)
-
-	godRespawn = player.CharacterAdded:Connect(function(char)
-		if replacedChars[char] then return end
-		task.wait(1)
-		if not godOn then return end
-		replaceHumanoid()
-		local _, h = getParts()
-		bindGodHumanoid(h)
-	end)
-
-	godConn = RunService.Heartbeat:Connect(function()
-		local _, h, root = getParts()
-		if not (h and root) then return end
-
-		if h ~= godHum then
-			bindGodHumanoid(h)
-		end
-		if h.Health < h.MaxHealth then
-			h.Health = h.MaxHealth
-		end
-
-		local limit = workspace.FallenPartsDestroyHeight + 100
-		if root.Position.Y <= limit and not Fly.enabled then
-			if not godGuard or godGuard.Parent ~= root then
-				removeGodGuard()
-				godGuard = make("BodyVelocity", {
-					MaxForce = Vector3.new(0, 9e9, 0),
-					Velocity = Vector3.zero,
-				}, root)
-			end
-			local v = root.AssemblyLinearVelocity
-			if v.Y < 0 then
-				root.AssemblyLinearVelocity = Vector3.new(v.X, 0, v.Z)
-			end
-		elseif godGuard then
-			removeGodGuard()
-		end
-	end)
-
-	setActive(godButton, true)
-	showNotification("God Mode: ON")
-end)
-
 local lagOn = false
 local lagConn
 local lagSaved = setmetatable({}, { __mode = "k" })
@@ -2114,11 +1964,6 @@ end, function()
 	end
 end)
 
-local sitButton = addFeatureButton("Sit", 10, exploitGrid)
-sitButton.MouseButton1Click:Connect(function()
-	local _, hum = getParts()
-	if hum then hum.Sit = true end
-end)
 
 local ProximityPromptService = game:GetService("ProximityPromptService")
 
@@ -2193,7 +2038,6 @@ local refreshButton = addFeatureButton("Refresh", 20, exploitGrid)
 refreshButton.MouseButton1Click:Connect(function()
 	local char, hum, root = getParts()
 	if not (char and hum and root) then return end
-	if godOn then stopGod() end
 	local cf = root.CFrame
 	local conn
 	conn = player.CharacterAdded:Connect(function(newChar)
@@ -2297,7 +2141,6 @@ closeButton.MouseButton1Click:Connect(function()
 	GravityToggle.stop()
 	JumpToggle.stop()
 	stopAfk()
-	stopGod()
 	stopLag()
 	PlayerEsp.stop()
 	NpcEsp.stop()
