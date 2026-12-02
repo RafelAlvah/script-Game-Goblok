@@ -3,6 +3,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local player = Players.LocalPlayer
+local replacedChars = setmetatable({}, { __mode = "k" })
 
 local playerGui = player:WaitForChild("PlayerGui")
 local old = playerGui:FindFirstChild("NexCoreGUI")
@@ -22,19 +23,37 @@ local function corner(obj, radius)
 end
 
 local COLORS = {
-	main = Color3.fromRGB(35, 35, 35),
-	bar = Color3.fromRGB(50, 50, 50),
-	panel = Color3.fromRGB(45, 45, 45),
-	button = Color3.fromRGB(60, 60, 60),
-	buttonActive = Color3.fromRGB(85, 85, 85),
-	text = Color3.fromRGB(255, 255, 255),
-	red = Color3.fromRGB(255, 50, 50),
-	redSoft = Color3.fromRGB(255, 85, 85),
-	green = Color3.fromRGB(60, 170, 80),
-	blue = Color3.fromRGB(0, 120, 255),
-	purple = Color3.fromRGB(120, 60, 220),
-	purpleBorder = Color3.fromRGB(190, 140, 255),
+	main = Color3.fromRGB(20, 20, 28),
+	bar = Color3.fromRGB(28, 28, 40),
+	panel = Color3.fromRGB(26, 26, 36),
+	button = Color3.fromRGB(40, 40, 56),
+	buttonActive = Color3.fromRGB(58, 58, 84),
+	text = Color3.fromRGB(236, 238, 248),
+	red = Color3.fromRGB(235, 75, 90),
+	redSoft = Color3.fromRGB(245, 176, 65),
+	green = Color3.fromRGB(46, 196, 140),
+	blue = Color3.fromRGB(86, 120, 255),
+	purple = Color3.fromRGB(124, 77, 255),
+	purpleBorder = Color3.fromRGB(176, 150, 255),
+	stroke = Color3.fromRGB(62, 62, 92),
 }
+
+local function frameStroke(obj)
+	return make("UIStroke", {
+		Color = COLORS.stroke,
+		Thickness = 1,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+	}, obj)
+end
+
+local function sideStroke(btn)
+	return make("UIStroke", {
+		Color = COLORS.purpleBorder,
+		Thickness = 1.5,
+		Enabled = false,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+	}, btn)
+end
 
 local screenGui = make("ScreenGui", {
 	Name = "NexCoreGUI",
@@ -79,18 +98,40 @@ local mainFrame = make("Frame", {
 	Active = true,
 	Draggable = true,
 }, screenGui)
-corner(mainFrame, 8)
+corner(mainFrame, 10)
+frameStroke(mainFrame)
+make("UIGradient", {
+	Color = ColorSequence.new(Color3.fromRGB(30, 30, 44), Color3.fromRGB(16, 16, 24)),
+	Rotation = 90,
+}, mainFrame)
 
 local titleBar = make("TextLabel", {
 	Size = UDim2.new(1, 0, 0, 30),
 	BackgroundColor3 = COLORS.bar,
 	TextColor3 = COLORS.text,
-	Font = Enum.Font.SourceSansBold,
-	TextSize = 18,
+	Font = Enum.Font.GothamBold,
+	TextSize = 14,
+	RichText = true,
 	TextXAlignment = Enum.TextXAlignment.Left,
-	Text = "  NexCore Universal",
+	Text = '  NexCore <font color="rgb(176,150,255)">Universal</font>',
 }, mainFrame)
-corner(titleBar, 8)
+corner(titleBar, 10)
+local accent = make("Frame", {
+	Size = UDim2.new(1, -20, 0, 2),
+	Position = UDim2.new(0, 10, 1, -2),
+	BackgroundColor3 = COLORS.purple,
+	BorderSizePixel = 0,
+	ZIndex = 2,
+}, titleBar)
+make("UIGradient", {
+	Color = ColorSequence.new(COLORS.purple, COLORS.blue),
+	Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.2, 0),
+		NumberSequenceKeypoint.new(0.8, 0),
+		NumberSequenceKeypoint.new(1, 1),
+	}),
+}, accent)
 
 local closeButton = make("TextButton", {
 	Size = UDim2.new(0, 26, 0, 22),
@@ -120,6 +161,7 @@ local sidebar = make("Frame", {
 	BackgroundColor3 = COLORS.panel,
 }, mainFrame)
 corner(sidebar, 8)
+frameStroke(sidebar)
 
 local homeButton = make("TextButton", {
 	Size = UDim2.new(0, 36, 0, 36),
@@ -132,6 +174,7 @@ local homeButton = make("TextButton", {
 	AutoButtonColor = true,
 }, sidebar)
 corner(homeButton, 6)
+sideStroke(homeButton)
 
 local eyeButton = make("TextButton", {
 	Size = UDim2.new(0, 36, 0, 36),
@@ -144,6 +187,7 @@ local eyeButton = make("TextButton", {
 	AutoButtonColor = true,
 }, sidebar)
 corner(eyeButton, 6)
+sideStroke(eyeButton)
 
 local serverButton = make("TextButton", {
 	Size = UDim2.new(0, 36, 0, 36),
@@ -153,6 +197,7 @@ local serverButton = make("TextButton", {
 	AutoButtonColor = true,
 }, sidebar)
 corner(serverButton, 6)
+sideStroke(serverButton)
 
 local exploitButton = make("TextButton", {
 	Size = UDim2.new(0, 36, 0, 36),
@@ -162,6 +207,7 @@ local exploitButton = make("TextButton", {
 	AutoButtonColor = true,
 }, sidebar)
 corner(exploitButton, 6)
+sideStroke(exploitButton)
 
 local function iconPart(parent, size, pos, color, radius, rotation)
 	local f = make("Frame", {
@@ -177,7 +223,7 @@ local function iconPart(parent, size, pos, color, radius, rotation)
 end
 
 local ICON_WHITE = Color3.fromRGB(235, 235, 235)
-local ICON_DARK = Color3.fromRGB(45, 45, 45)
+local ICON_DARK = Color3.fromRGB(34, 34, 48)
 
 do
 	iconPart(homeButton, UDim2.new(0, 14, 0, 14), UDim2.new(0, 11, 0, 7), ICON_WHITE, 2, 45)
@@ -243,8 +289,8 @@ local function pageLabel(text, parent)
 		Position = UDim2.new(0, 10, 0, 6),
 		BackgroundTransparency = 1,
 		TextColor3 = COLORS.text,
-		Font = Enum.Font.SourceSansBold,
-		TextSize = 18,
+		Font = Enum.Font.GothamBold,
+		TextSize = 14,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Text = text,
 	}, parent)
@@ -273,31 +319,41 @@ local grid = pageGrid(homePage)
 local eyeGrid = pageGrid(eyePage)
 local serverGrid = pageGrid(serverPage)
 
+local sideButtons = {
+	home = homeButton,
+	eye = eyeButton,
+	server = serverButton,
+	exploit = exploitButton,
+}
+
 local function showPage(name)
 	homePage.Visible = (name == "home")
 	eyePage.Visible = (name == "eye")
 	serverPage.Visible = (name == "server")
 	exploitPage.Visible = (name == "exploit")
-	homeButton.BackgroundColor3 = (name == "home") and COLORS.buttonActive or COLORS.button
-	eyeButton.BackgroundColor3 = (name == "eye") and COLORS.buttonActive or COLORS.button
-	serverButton.BackgroundColor3 = (name == "server") and COLORS.buttonActive or COLORS.button
-	exploitButton.BackgroundColor3 = (name == "exploit") and COLORS.buttonActive or COLORS.button
+	for key, btn in pairs(sideButtons) do
+		local active = (key == name)
+		btn.BackgroundColor3 = active and COLORS.buttonActive or COLORS.button
+		local st = btn:FindFirstChildOfClass("UIStroke")
+		if st then st.Enabled = active end
+	end
 end
 homeButton.MouseButton1Click:Connect(function() showPage("home") end)
 eyeButton.MouseButton1Click:Connect(function() showPage("eye") end)
 serverButton.MouseButton1Click:Connect(function() showPage("server") end)
 exploitButton.MouseButton1Click:Connect(function() showPage("exploit") end)
+showPage("home")
 
 local function addFeatureButton(text, order, parent)
 	local b = make("TextButton", {
 		BackgroundColor3 = COLORS.button,
 		Text = text,
 		TextColor3 = COLORS.text,
-		Font = Enum.Font.SourceSansBold,
+		Font = Enum.Font.GothamMedium,
 		TextScaled = true,
 		LayoutOrder = order,
 	}, parent or grid)
-	make("UITextSizeConstraint", { MaxTextSize = 18, MinTextSize = 8 }, b)
+	make("UITextSizeConstraint", { MaxTextSize = 14, MinTextSize = 8 }, b)
 	make("UIPadding", {
 		PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4),
 	}, b)
@@ -400,6 +456,7 @@ end)
 local Fly = {
 	enabled = false,
 	speed = 50,
+	mode = 1,
 	minSpeed = 10,
 	maxSpeed = 300,
 	step = 10,
@@ -440,7 +497,7 @@ function Fly.start()
 
 	bodyGyro = make("BodyGyro", {
 		P = 9e4,
-		MaxTorque = Vector3.new(9e9, 9e9, 9e9),
+		MaxTorque = Fly.mode == 1 and Vector3.new(9e9, 9e9, 9e9) or Vector3.zero,
 		CFrame = root.CFrame,
 	}, root)
 	bodyVel = make("BodyVelocity", {
@@ -451,12 +508,16 @@ function Fly.start()
 	flyConn = RunService.RenderStepped:Connect(function()
 		local _, h, r = getParts()
 		local cam = workspace.CurrentCamera
-		if not (h and r and cam and bodyVel and bodyGyro) then
+		if not (bodyVel and bodyGyro) then
 			Fly.stop()
 			return
 		end
+		if not (h and r and cam) then return end
 
-		h.PlatformStand = true
+		h.PlatformStand = (Fly.mode == 1)
+		if Fly.mode == 2 then
+			h:ChangeState(Enum.HumanoidStateType.Running)
+		end
 		local cf = cam.CFrame
 		local move = h.MoveDirection
 		local flatLook = Vector3.new(cf.LookVector.X, 0, cf.LookVector.Z)
@@ -472,7 +533,9 @@ function Fly.start()
 		vel += Vector3.new(0, vertical, 0)
 
 		bodyVel.Velocity = vel * Fly.speed
-		bodyGyro.CFrame = cf
+		if Fly.mode == 1 then
+			bodyGyro.CFrame = cf
+		end
 	end)
 
 	if setFlyUI then setFlyUI() end
@@ -492,14 +555,15 @@ UserInputService.InputEnded:Connect(function(input)
 	elseif input.KeyCode == Enum.KeyCode.Q then Fly.down = false end
 end)
 
-player.CharacterAdded:Connect(function()
+player.CharacterAdded:Connect(function(char)
+	if replacedChars[char] then return end
 	Fly.up, Fly.down = false, false
 	Fly.stop()
 end)
 
 local flyFrame = make("Frame", {
-	Size = UDim2.new(0, 220, 0, 164),
-	Position = UDim2.new(0, 12, 0.5, -82),
+	Size = UDim2.new(0, 220, 0, 198),
+	Position = UDim2.new(0, 12, 0.5, -99),
 	BackgroundColor3 = COLORS.main,
 	Active = true,
 	Draggable = true,
@@ -507,6 +571,7 @@ local flyFrame = make("Frame", {
 	ZIndex = 5,
 }, screenGui)
 corner(flyFrame, 8)
+frameStroke(flyFrame)
 
 local flyTitle = make("TextLabel", {
 	Size = UDim2.new(1, 0, 0, 30),
@@ -575,15 +640,26 @@ local incButton = hudButton("Speed +", COLORS.green, 10, 86)
 local decButton = hudButton("Speed -", COLORS.red, 115, 86)
 local upButton = hudButton("▲ Naik", COLORS.button, 10, 124)
 local downButton = hudButton("▼ Turun", COLORS.button, 115, 124)
+local modeButton = hudButton("Mode: V1", COLORS.button, 10, 162, 200, 28)
 
 setFlyUI = function()
 	flyToggle.Text = Fly.enabled and "Fly: ON" or "Fly: OFF"
 	flyToggle.BackgroundColor3 = Fly.enabled and COLORS.green or COLORS.blue
 	speedLabel.Text = tostring(Fly.speed)
+	modeButton.Text = "Mode: V" .. Fly.mode
 	setActive(flyGridButton, Fly.enabled)
 end
 
 flyToggle.MouseButton1Click:Connect(Fly.toggle)
+
+modeButton.MouseButton1Click:Connect(function()
+	Fly.mode = 3 - Fly.mode
+	if Fly.enabled then
+		Fly.start()
+	else
+		setFlyUI()
+	end
+end)
 
 incButton.MouseButton1Click:Connect(function()
 	Fly.speed = math.min(Fly.maxSpeed, Fly.speed + Fly.step)
@@ -698,6 +774,7 @@ local function makeValueFeature(cfg)
 		ZIndex = 5,
 	}, screenGui)
 	corner(frame, 8)
+	frameStroke(frame)
 
 	local title = make("TextLabel", {
 		Size = UDim2.new(1, 0, 0, 30),
@@ -1229,6 +1306,7 @@ local function replaceHumanoid()
 	old:Destroy()
 
 	task.wait()
+	replacedChars[char] = true
 	player.Character = char
 	cam.CameraSubject = new
 	cam.CFrame = camCf
@@ -1273,7 +1351,8 @@ godButton.MouseButton1Click:Connect(function()
 		bindGodHumanoid(h)
 	end)
 
-	godRespawn = player.CharacterAdded:Connect(function()
+	godRespawn = player.CharacterAdded:Connect(function(char)
+		if replacedChars[char] then return end
 		task.wait(1)
 		if not godOn then return end
 		replaceHumanoid()
@@ -1582,6 +1661,7 @@ local tpFrame = make("Frame", {
 	ZIndex = 5,
 }, screenGui)
 corner(tpFrame, 8)
+frameStroke(tpFrame)
 
 local tpTitle = make("TextLabel", {
 	Size = UDim2.new(1, 0, 0, 30),
@@ -2050,36 +2130,6 @@ local function needFn(fn, name)
 	return true
 end
 
-local function forEachDescendant(className, callback, doneText)
-	task.spawn(function()
-		local count = 0
-		for i, d in ipairs(workspace:GetDescendants()) do
-			if d:IsA(className) then
-				count += 1
-				pcall(callback, d)
-			end
-			if i % 2000 == 0 then task.wait() end
-		end
-		showNotification(doneText .. ": " .. count)
-	end)
-end
-
-local fireCdButton = addFeatureButton("Fire Click", 11, exploitGrid)
-fireCdButton.MouseButton1Click:Connect(function()
-	if not needFn(fireclickdetector, "fireclickdetector") then return end
-	forEachDescendant("ClickDetector", function(d)
-		fireclickdetector(d)
-	end, "Click detector dipicu")
-end)
-
-local firePpButton = addFeatureButton("Fire Prompt", 12, exploitGrid)
-firePpButton.MouseButton1Click:Connect(function()
-	if not needFn(fireproximityprompt, "fireproximityprompt") then return end
-	forEachDescendant("ProximityPrompt", function(d)
-		fireproximityprompt(d)
-	end, "Prompt dipicu")
-end)
-
 local ppHoldConn
 local InstantPpToggle = makeToggleButton("Instant Prompt", 13, function()
 	if not needFn(fireproximityprompt, "fireproximityprompt") then return false end
@@ -2088,42 +2138,6 @@ local InstantPpToggle = makeToggleButton("Instant Prompt", 13, function()
 	end)
 end, function()
 	if ppHoldConn then ppHoldConn:Disconnect() ppHoldConn = nil end
-end)
-
-local ppLimitButton = addFeatureButton("No Prompt Limit", 14, exploitGrid)
-ppLimitButton.MouseButton1Click:Connect(function()
-	forEachDescendant("ProximityPrompt", function(d)
-		d.MaxActivationDistance = math.huge
-	end, "Jarak prompt dibuka")
-end)
-
-local cdLimitButton = addFeatureButton("No Click Limit", 15, exploitGrid)
-cdLimitButton.MouseButton1Click:Connect(function()
-	forEachDescendant("ClickDetector", function(d)
-		d.MaxActivationDistance = math.huge
-	end, "Jarak click dibuka")
-end)
-
-local touchAllButton = addFeatureButton("Touch All", 16, exploitGrid)
-touchAllButton.MouseButton1Click:Connect(function()
-	if not needFn(firetouchinterest, "firetouchinterest") then return end
-	local _, _, root = getParts()
-	if not root then return end
-	task.spawn(function()
-		local count = 0
-		for i, d in ipairs(workspace:GetDescendants()) do
-			if d:IsA("TouchTransmitter") and d.Parent and d.Parent:IsA("BasePart") then
-				count += 1
-				local part = d.Parent
-				pcall(function()
-					firetouchinterest(part, root, 1)
-					firetouchinterest(part, root, 0)
-				end)
-			end
-			if i % 1000 == 0 then task.wait() end
-		end
-		showNotification("Touch dipicu: " .. count)
-	end)
 end)
 
 local grabConn
@@ -2140,18 +2154,6 @@ local GrabToolsToggle = makeToggleButton("Grab Tools", 17, function()
 	grabConn = workspace.ChildAdded:Connect(grab)
 end, function()
 	if grabConn then grabConn:Disconnect() grabConn = nil end
-end)
-
-local equipButton = addFeatureButton("Equip Tools", 18, exploitGrid)
-equipButton.MouseButton1Click:Connect(function()
-	local _, hum = getParts()
-	local backpack = player:FindFirstChildOfClass("Backpack")
-	if not (hum and backpack) then return end
-	for _, tool in ipairs(backpack:GetChildren()) do
-		if tool:IsA("Tool") then
-			pcall(function() hum:EquipTool(tool) end)
-		end
-	end
 end)
 
 local floatConn
@@ -2211,6 +2213,7 @@ local SpawnToggle = makeToggleButton("Spawn Point", 21, function()
 	if not root then return false end
 	spawnCf = root.CFrame
 	spawnConn = player.CharacterAdded:Connect(function(newChar)
+		if replacedChars[newChar] then return end
 		local r = newChar:WaitForChild("HumanoidRootPart", 5)
 		if not r then return end
 		task.wait(0.15)
@@ -2270,7 +2273,8 @@ end
 local wallRespawn
 local WallToggle = makeToggleButton("Wall TP", 23, function()
 	bindWallTp()
-	wallRespawn = player.CharacterAdded:Connect(function()
+	wallRespawn = player.CharacterAdded:Connect(function(newChar)
+		if replacedChars[newChar] then return end
 		task.wait(0.5)
 		bindWallTp()
 	end)
@@ -2279,34 +2283,12 @@ end, function()
 	if wallRespawn then wallRespawn:Disconnect() wallRespawn = nil end
 end)
 
-local clickToken
-local AutoClickToggle = makeToggleButton("Auto Click", 24, function()
-	local token = {}
-	clickToken = token
-	task.spawn(function()
-		while clickToken == token do
-			pcall(function()
-				if mouse1click then
-					mouse1click()
-				else
-					VirtualUser:CaptureController()
-					VirtualUser:ClickButton1(Vector2.new(0, 0))
-				end
-			end)
-			task.wait(0.1)
-		end
-	end)
-end, function()
-	clickToken = nil
-end)
-
 closeButton.MouseButton1Click:Connect(function()
 	InstantPpToggle.stop()
 	GrabToolsToggle.stop()
 	FloatToggle.stop()
 	SpawnToggle.stop()
 	WallToggle.stop()
-	AutoClickToggle.stop()
 	ViewToggle.stop()
 	FollowToggle.stop()
 	WalkToggle.stop()
