@@ -5,9 +5,41 @@ local UserInputService = game:GetService("UserInputService")
 local player = Players.LocalPlayer
 local replacedChars = setmetatable({}, { __mode = "k" })
 
+if not game:IsLoaded() then game.Loaded:Wait() end
+
+local env = (getgenv and getgenv()) or _G
+if env.__NexCoreCleanup then pcall(env.__NexCoreCleanup) end
+
+local cleanups, conns = {}, {}
+local function track(c)
+	conns[#conns + 1] = c
+	return c
+end
+
 local playerGui = player:WaitForChild("PlayerGui")
-local old = playerGui:FindFirstChild("NexCoreGUI")
-if old then old:Destroy() end
+
+local function pickGuiHost()
+	local ok, host = pcall(function()
+		return (gethui and gethui()) or game:GetService("CoreGui")
+	end)
+	if ok and host then
+		local t = pcall(function()
+			local f = Instance.new("Folder")
+			f.Parent = host
+			f:Destroy()
+		end)
+		if t then return host end
+	end
+	return playerGui
+end
+local guiHost = pickGuiHost()
+
+for _, h in ipairs({ playerGui, guiHost }) do
+	pcall(function()
+		local o = h:FindFirstChild("NexCoreGUI")
+		if o then o:Destroy() end
+	end)
+end
 
 local function make(class, props, parent)
 	local obj = Instance.new(class)
@@ -60,7 +92,7 @@ local screenGui = make("ScreenGui", {
 	ResetOnSpawn = false,
 	DisplayOrder = 2147483647,
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-}, playerGui)
+}, guiHost)
 
 local notification = make("TextLabel", {
 	AnchorPoint = Vector2.new(1, 1),
@@ -414,6 +446,7 @@ local function getParts()
 	return char, hum, root
 end
 
+do
 local setFlyUI
 
 function Fly.stop()
@@ -485,21 +518,21 @@ function Fly.toggle()
 	if Fly.enabled then Fly.stop() else Fly.start() end
 end
 
-UserInputService.InputBegan:Connect(function(input, processed)
+track(UserInputService.InputBegan:Connect(function(input, processed)
 	if processed then return end
 	if input.KeyCode == Enum.KeyCode.E then Fly.up = true
 	elseif input.KeyCode == Enum.KeyCode.Q then Fly.down = true end
-end)
-UserInputService.InputEnded:Connect(function(input)
+end))
+track(UserInputService.InputEnded:Connect(function(input)
 	if input.KeyCode == Enum.KeyCode.E then Fly.up = false
 	elseif input.KeyCode == Enum.KeyCode.Q then Fly.down = false end
-end)
+end))
 
-player.CharacterAdded:Connect(function(char)
+track(player.CharacterAdded:Connect(function(char)
 	if replacedChars[char] then return end
 	Fly.up, Fly.down = false, false
 	Fly.stop()
-end)
+end))
 
 local flyFrame = make("Frame", {
 	Size = UDim2.new(0, 220, 0, 198),
@@ -638,24 +671,29 @@ flyGridButton.MouseButton1Click:Connect(function()
 		Fly.stop()
 	end
 end)
+end
 
+do
 local infJumpOn = false
 local infJumpButton = addFeatureButton("Inf Jump", 2)
 
-UserInputService.JumpRequest:Connect(function()
+track(UserInputService.JumpRequest:Connect(function()
 	if not infJumpOn then return end
 	local _, hum = getParts()
 	if hum then
 		hum:ChangeState(Enum.HumanoidStateType.Jumping)
 	end
-end)
+end))
 
 infJumpButton.MouseButton1Click:Connect(function()
 	infJumpOn = not infJumpOn
 	setActive(infJumpButton, infJumpOn)
 	showNotification(infJumpOn and "Inf Jump: ON" or "Inf Jump: OFF")
 end)
+cleanups[#cleanups + 1] = function() infJumpOn = false end
+end
 
+do
 local noClipOn = false
 local noClipConn
 local noClipChanged = {}
@@ -694,9 +732,11 @@ noClipButton.MouseButton1Click:Connect(function()
 	showNotification("No Clip: ON")
 end)
 
-player.CharacterAdded:Connect(function()
+track(player.CharacterAdded:Connect(function()
 	noClipChanged = {}
-end)
+end))
+cleanups[#cleanups + 1] = stopNoClip
+end
 
 local function makeValueFeature(cfg)
 	local feature = { enabled = false, value = cfg.default }
@@ -836,6 +876,7 @@ local function makeValueFeature(cfg)
 	return feature
 end
 
+do
 local originalWalkSpeed = 16
 local SpeedFeature = makeValueFeature({
 	title = "Speed",
@@ -876,7 +917,11 @@ local TpwalkFeature = makeValueFeature({
 		end
 	end,
 })
+cleanups[#cleanups + 1] = SpeedFeature.stop
+cleanups[#cleanups + 1] = TpwalkFeature.stop
+end
 
+do
 local function getOrigin()
 	local _, _, root = getParts()
 	if root then return root.Position end
@@ -1118,8 +1163,12 @@ local NpcEsp = makeValueFeature({
 		end
 	end,
 })
+cleanups[#cleanups + 1] = PlayerEsp.stop
+cleanups[#cleanups + 1] = NpcEsp.stop
+end
 
 local Lighting = game:GetService("Lighting")
+do
 local brightOn = false
 local brightConn
 local brightOrig
@@ -1198,7 +1247,10 @@ brightButton.MouseButton1Click:Connect(function()
 	setActive(brightButton, true)
 	showNotification("Brightness: ON")
 end)
+cleanups[#cleanups + 1] = stopBright
+end
 
+do
 local freecamOn = false
 local freecamConn
 local freecamInputBegan
@@ -1473,10 +1525,13 @@ freecamButton.MouseButton1Click:Connect(function()
 	end
 end)
 
-player.CharacterAdded:Connect(function()
+track(player.CharacterAdded:Connect(function()
 	stopFreecam()
-end)
+end))
+cleanups[#cleanups + 1] = stopFreecam
+end
 
+do
 local lagOn = false
 local lagConn
 local lagSaved = setmetatable({}, { __mode = "k" })
@@ -1578,7 +1633,10 @@ lagButton.MouseButton1Click:Connect(function()
 	setActive(lagButton, true)
 	showNotification("Reduce Lag: ON")
 end)
+cleanups[#cleanups + 1] = stopLag
+end
 
+do
 local TeleportService = game:GetService("TeleportService")
 local HttpService = game:GetService("HttpService")
 
@@ -1731,7 +1789,9 @@ rejoinButton.MouseButton1Click:Connect(function()
 		hopBusy = false
 	end)
 end)
+end
 
+do
 local tpButton = addFeatureButton("Teleport", 4, serverGrid)
 local tpSlots = {}
 
@@ -1877,7 +1937,9 @@ tpClose.MouseButton1Click:Connect(function()
 	tpFrame.Visible = false
 	setActive(tpButton, false)
 end)
+end
 
+do
 local VirtualUser = game:GetService("VirtualUser")
 local afkOn = false
 local afkConn
@@ -1928,7 +1990,10 @@ afkButton.MouseButton1Click:Connect(function()
 	setActive(afkButton, true)
 	showNotification("Anti AFK: ON")
 end)
+cleanups[#cleanups + 1] = stopAfk
+end
 
+do
 local nameBox = make("TextBox", {
 	Size = UDim2.new(1, -20, 0, 26),
 	Position = UDim2.new(0, 10, 0, 34),
@@ -2200,7 +2265,15 @@ end, function()
 	if wallConn then wallConn:Disconnect() wallConn = nil end
 	if wallRespawn then wallRespawn:Disconnect() wallRespawn = nil end
 end)
+cleanups[#cleanups + 1] = ViewToggle.stop
+cleanups[#cleanups + 1] = FollowToggle.stop
+cleanups[#cleanups + 1] = InstantPpToggle.stop
+cleanups[#cleanups + 1] = GrabToolsToggle.stop
+cleanups[#cleanups + 1] = FloatToggle.stop
+cleanups[#cleanups + 1] = WallToggle.stop
+end
 
+do
 local GuiService = game:GetService("GuiService")
 local GITHUB_URL = "https://github.com/RafelAlvah/script-Game-Goblok"
 local INSTAGRAM_URL = "https://www.instagram.com/rafel_pratama21?fqnt=MWFpd2NubG1keDZleg=="
@@ -2414,24 +2487,20 @@ end)
 instagramLink.MouseButton1Click:Connect(function()
 	openLink(INSTAGRAM_URL, "Instagram")
 end)
+end
 
-closeButton.MouseButton1Click:Connect(function()
-	stopFreecam()
-	InstantPpToggle.stop()
-	GrabToolsToggle.stop()
-	FloatToggle.stop()
-	WallToggle.stop()
-	ViewToggle.stop()
-	FollowToggle.stop()
-	stopAfk()
-	stopLag()
-	PlayerEsp.stop()
-	NpcEsp.stop()
-	stopBright()
-	SpeedFeature.stop()
-	TpwalkFeature.stop()
-	Fly.stop()
-	infJumpOn = false
-	stopNoClip()
-	screenGui:Destroy()
-end)
+local function destroyAll()
+	pcall(function() Fly.stop() end)
+	for i = #cleanups, 1, -1 do
+		pcall(cleanups[i])
+	end
+	for _, c in ipairs(conns) do
+		pcall(function() c:Disconnect() end)
+	end
+	table.clear(conns)
+	if screenGui then pcall(function() screenGui:Destroy() end) end
+	if env.__NexCoreCleanup == destroyAll then env.__NexCoreCleanup = nil end
+end
+env.__NexCoreCleanup = destroyAll
+
+closeButton.MouseButton1Click:Connect(destroyAll)
