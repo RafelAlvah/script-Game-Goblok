@@ -193,6 +193,16 @@ local exploitButton = make("TextButton", {
 corner(exploitButton, 6)
 sideStroke(exploitButton)
 
+local aboutButton = make("TextButton", {
+	Size = UDim2.new(0, 36, 0, 36),
+	Position = UDim2.new(0, 4, 0, 164),
+	BackgroundColor3 = COLORS.button,
+	Text = "",
+	AutoButtonColor = true,
+}, sidebar)
+corner(aboutButton, 6)
+sideStroke(aboutButton)
+
 local function iconPart(parent, size, pos, color, radius, rotation)
 	local f = make("Frame", {
 		Size = size,
@@ -217,6 +227,10 @@ do
 	iconPart(eyeButton, UDim2.new(0, 24, 0, 13), UDim2.new(0, 6, 0, 11), ICON_WHITE, 7)
 	iconPart(eyeButton, UDim2.new(0, 11, 0, 11), UDim2.new(0, 12, 0, 12), ICON_DARK, 6)
 	iconPart(eyeButton, UDim2.new(0, 4, 0, 4), UDim2.new(0, 16, 0, 16), ICON_WHITE, 2)
+
+	iconPart(aboutButton, UDim2.new(0, 24, 0, 24), UDim2.new(0, 6, 0, 6), ICON_WHITE, 12)
+	iconPart(aboutButton, UDim2.new(0, 4, 0, 4), UDim2.new(0, 16, 0, 10), ICON_DARK, 2)
+	iconPart(aboutButton, UDim2.new(0, 4, 0, 9), UDim2.new(0, 16, 0, 16), ICON_DARK, 2)
 
 	local skullRed = Color3.fromRGB(230, 50, 50)
 	local skullDark = Color3.fromRGB(30, 30, 30)
@@ -267,6 +281,12 @@ local exploitPage = make("Frame", {
 	Visible = false,
 }, contentFrame)
 
+local aboutPage = make("Frame", {
+	Size = UDim2.new(1, 0, 1, 0),
+	BackgroundTransparency = 1,
+	Visible = false,
+}, contentFrame)
+
 local function pageLabel(text, parent)
 	return make("TextLabel", {
 		Size = UDim2.new(1, -20, 0, 26),
@@ -298,6 +318,7 @@ pageLabel("Welcome back, " .. player.DisplayName, homePage)
 pageLabel("Visual", eyePage)
 pageLabel("Server", serverPage)
 pageLabel("Exploit", exploitPage)
+pageLabel("About", aboutPage)
 
 local grid = pageGrid(homePage)
 local eyeGrid = pageGrid(eyePage)
@@ -308,6 +329,7 @@ local sideButtons = {
 	eye = eyeButton,
 	server = serverButton,
 	exploit = exploitButton,
+	about = aboutButton,
 }
 
 local function showPage(name)
@@ -315,6 +337,7 @@ local function showPage(name)
 	eyePage.Visible = (name == "eye")
 	serverPage.Visible = (name == "server")
 	exploitPage.Visible = (name == "exploit")
+	aboutPage.Visible = (name == "about")
 	for key, btn in pairs(sideButtons) do
 		local active = (key == name)
 		btn.BackgroundColor3 = active and COLORS.buttonActive or COLORS.button
@@ -326,6 +349,7 @@ homeButton.MouseButton1Click:Connect(function() showPage("home") end)
 eyeButton.MouseButton1Click:Connect(function() showPage("eye") end)
 serverButton.MouseButton1Click:Connect(function() showPage("server") end)
 exploitButton.MouseButton1Click:Connect(function() showPage("exploit") end)
+aboutButton.MouseButton1Click:Connect(function() showPage("about") end)
 showPage("home")
 
 local function addFeatureButton(text, order, parent)
@@ -359,74 +383,6 @@ local function setActive(btn, on)
 end
 
 local flyGridButton = addFeatureButton("Fly", 1)
-
-local GITHUB_ICON_ID = ""
-
-local githubButton = make("TextButton", {
-	AnchorPoint = Vector2.new(0.5, 1),
-	Size = UDim2.new(0, 176, 0, 28),
-	Position = UDim2.new(0.5, 0, 1, -8),
-	BackgroundColor3 = COLORS.button,
-	Text = "GitHub: rafelAlvah",
-	TextColor3 = COLORS.text,
-	Font = Enum.Font.SourceSansBold,
-	TextSize = 14,
-	TextXAlignment = Enum.TextXAlignment.Left,
-}, contentFrame)
-corner(githubButton, 8)
-make("UIPadding", { PaddingLeft = UDim.new(0, 38) }, githubButton)
-
-local ghIcon = make("Frame", {
-	Size = UDim2.new(0, 20, 0, 20),
-	Position = UDim2.new(0, -30, 0.5, -10),
-	BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-	ZIndex = 3,
-}, githubButton)
-corner(ghIcon, 10)
-
-if GITHUB_ICON_ID ~= "" then
-	ghIcon.BackgroundTransparency = 1
-	make("ImageLabel", {
-		Size = UDim2.new(1, 0, 1, 0),
-		BackgroundTransparency = 1,
-		Image = GITHUB_ICON_ID,
-		ZIndex = 4,
-	}, ghIcon)
-else
-	local ink = Color3.fromRGB(22, 22, 22)
-	local function part(size, pos, radius, rotation)
-		local f = make("Frame", {
-			Size = size,
-			Position = pos,
-			BackgroundColor3 = ink,
-			BorderSizePixel = 0,
-			Rotation = rotation or 0,
-			ZIndex = 4,
-		}, ghIcon)
-		if radius then corner(f, radius) end
-		return f
-	end
-	part(UDim2.new(0, 6, 0, 6), UDim2.new(0, 3, 0, 2), 1, 45)
-	part(UDim2.new(0, 6, 0, 6), UDim2.new(0, 11, 0, 2), 1, 45)
-	part(UDim2.new(0, 14, 0, 12), UDim2.new(0, 3, 0, 6), 6)
-	local eyeColor = Color3.fromRGB(255, 255, 255)
-	for _, x in ipairs({ 6, 11 }) do
-		make("Frame", {
-			Size = UDim2.new(0, 3, 0, 3),
-			Position = UDim2.new(0, x, 0, 10),
-			BackgroundColor3 = eyeColor,
-			BorderSizePixel = 0,
-			ZIndex = 5,
-		}, ghIcon)
-	end
-end
-
-githubButton.MouseButton1Click:Connect(function()
-	local success = pcall(function()
-		setclipboard("https://github.com/RafelAlvah/script-Game-Goblok")
-	end)
-	showNotification(success and "GitHub link copied: rafelAlvah" or "Clipboard copy failed.")
-end)
 
 local minimized = false
 minimizeButton.MouseButton1Click:Connect(function()
@@ -2125,6 +2081,164 @@ local WallToggle = makeToggleButton("Wall TP", 23, function()
 end, function()
 	if wallConn then wallConn:Disconnect() wallConn = nil end
 	if wallRespawn then wallRespawn:Disconnect() wallRespawn = nil end
+end)
+
+local GuiService = game:GetService("GuiService")
+local GITHUB_URL = "https://github.com/RafelAlvah/script-Game-Goblok"
+local INSTAGRAM_URL = ""
+
+local function openLink(url, label)
+	if url == "" then
+		showNotification("Link " .. label .. " belum diatur")
+		return
+	end
+	local opened = pcall(function()
+		GuiService:OpenBrowserWindow(url)
+	end)
+	if not opened and openurl then
+		opened = pcall(openurl, url)
+	end
+	if opened then
+		showNotification("Membuka " .. label .. "...")
+	else
+		pcall(function() setclipboard(url) end)
+		showNotification("Browser tidak bisa dibuka, link disalin")
+	end
+end
+
+local aboutCard = make("Frame", {
+	Size = UDim2.new(1, -20, 0, 100),
+	Position = UDim2.new(0, 10, 0, 36),
+	BackgroundColor3 = COLORS.button,
+}, aboutPage)
+corner(aboutCard, 8)
+frameStroke(aboutCard)
+
+make("TextLabel", {
+	Size = UDim2.new(1, -24, 0, 20),
+	Position = UDim2.new(0, 12, 0, 8),
+	BackgroundTransparency = 1,
+	Font = Enum.Font.GothamBold,
+	TextSize = 15,
+	TextColor3 = COLORS.text,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "NexCore Universal",
+}, aboutCard)
+
+make("TextLabel", {
+	Size = UDim2.new(1, -24, 0, 16),
+	Position = UDim2.new(0, 12, 0, 28),
+	BackgroundTransparency = 1,
+	Font = Enum.Font.GothamMedium,
+	TextSize = 11,
+	TextColor3 = COLORS.purpleBorder,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "Dibuat oleh Rafel Pratama",
+}, aboutCard)
+
+make("TextLabel", {
+	Size = UDim2.new(1, -24, 0, 50),
+	Position = UDim2.new(0, 12, 0, 46),
+	BackgroundTransparency = 1,
+	Font = Enum.Font.Gotham,
+	TextSize = 12,
+	TextColor3 = Color3.fromRGB(190, 192, 210),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextYAlignment = Enum.TextYAlignment.Top,
+	TextWrapped = true,
+	Text = "Jika kamu ingin mengembangkan script ini lebih jauh, silakan recode atau modifikasi sesuka hati. Semoga bermanfaat!",
+}, aboutCard)
+
+local function linkButton(text, x, drawIcon)
+	local b = make("TextButton", {
+		Size = UDim2.new(0, 131, 0, 36),
+		Position = UDim2.new(0, x, 0, 146),
+		BackgroundColor3 = COLORS.button,
+		Text = text,
+		TextColor3 = COLORS.text,
+		Font = Enum.Font.GothamMedium,
+		TextSize = 13,
+	}, aboutPage)
+	corner(b, 8)
+	frameStroke(b)
+	make("UIPadding", { PaddingLeft = UDim.new(0, 26) }, b)
+	local holder = make("Frame", {
+		Size = UDim2.new(0, 20, 0, 20),
+		Position = UDim2.new(0, -20, 0.5, -10),
+		BackgroundTransparency = 1,
+		ZIndex = 3,
+	}, b)
+	drawIcon(holder)
+	return b
+end
+
+local function drawCat(holder)
+	holder.BackgroundTransparency = 0
+	holder.BackgroundColor3 = Color3.fromRGB(240, 240, 245)
+	corner(holder, 10)
+	local ink = Color3.fromRGB(22, 22, 30)
+	local function part(size, pos, radius, rotation)
+		local f = make("Frame", {
+			Size = size,
+			Position = pos,
+			BackgroundColor3 = ink,
+			BorderSizePixel = 0,
+			Rotation = rotation or 0,
+			ZIndex = 4,
+		}, holder)
+		if radius then corner(f, radius) end
+		return f
+	end
+	part(UDim2.new(0, 6, 0, 6), UDim2.new(0, 3, 0, 2), 1, 45)
+	part(UDim2.new(0, 6, 0, 6), UDim2.new(0, 11, 0, 2), 1, 45)
+	part(UDim2.new(0, 14, 0, 12), UDim2.new(0, 3, 0, 6), 6)
+	for _, x in ipairs({ 6, 11 }) do
+		make("Frame", {
+			Size = UDim2.new(0, 3, 0, 3),
+			Position = UDim2.new(0, x, 0, 10),
+			BackgroundColor3 = Color3.fromRGB(240, 240, 245),
+			BorderSizePixel = 0,
+			ZIndex = 5,
+		}, holder)
+	end
+end
+
+local function drawInstagram(holder)
+	local pink = Color3.fromRGB(235, 90, 160)
+	local box = make("Frame", {
+		Size = UDim2.new(0, 18, 0, 18),
+		Position = UDim2.new(0, 1, 0, 1),
+		BackgroundTransparency = 1,
+		ZIndex = 4,
+	}, holder)
+	corner(box, 5)
+	make("UIStroke", { Color = pink, Thickness = 2 }, box)
+	local lens = make("Frame", {
+		Size = UDim2.new(0, 8, 0, 8),
+		Position = UDim2.new(0, 5, 0, 5),
+		BackgroundTransparency = 1,
+		ZIndex = 4,
+	}, box)
+	corner(lens, 4)
+	make("UIStroke", { Color = pink, Thickness = 2 }, lens)
+	local dot = make("Frame", {
+		Size = UDim2.new(0, 3, 0, 3),
+		Position = UDim2.new(0, 12, 0, 2),
+		BackgroundColor3 = pink,
+		BorderSizePixel = 0,
+		ZIndex = 4,
+	}, box)
+	corner(dot, 2)
+end
+
+local githubLink = linkButton("GitHub", 10, drawCat)
+local instagramLink = linkButton("Instagram", 147, drawInstagram)
+
+githubLink.MouseButton1Click:Connect(function()
+	openLink(GITHUB_URL, "GitHub")
+end)
+instagramLink.MouseButton1Click:Connect(function()
+	openLink(INSTAGRAM_URL, "Instagram")
 end)
 
 closeButton.MouseButton1Click:Connect(function()
