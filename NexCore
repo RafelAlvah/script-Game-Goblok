@@ -1199,6 +1199,238 @@ brightButton.MouseButton1Click:Connect(function()
 	showNotification("Brightness: ON")
 end)
 
+local freecamOn = false
+local freecamConn
+local freecamInputBegan
+local freecamInputChanged
+local freecamInputEnded
+local savedCamType
+local savedCamSubject
+local freecamCf
+local freecamYaw, freecamPitch = 0, 0
+local freecamSpeed = 60
+local freecamMove = Vector3.zero
+local freecamLook = Vector2.zero
+local freecamButton = addFeatureButton("Free Cam", 5, eyeGrid)
+
+local freecamFrame = make("Frame", {
+	Size = UDim2.new(0, 220, 0, 164),
+	Position = UDim2.new(0, 12, 0.5, -82),
+	BackgroundColor3 = COLORS.main,
+	Active = true,
+	Draggable = true,
+	Visible = false,
+	ZIndex = 5,
+}, screenGui)
+corner(freecamFrame, 8)
+frameStroke(freecamFrame)
+
+local freecamTitle = make("TextLabel", {
+	Size = UDim2.new(1, 0, 0, 30),
+	BackgroundColor3 = COLORS.bar,
+	TextColor3 = COLORS.text,
+	Font = Enum.Font.GothamBold,
+	TextSize = 14,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "  Free Cam",
+	ZIndex = 5,
+}, freecamFrame)
+corner(freecamTitle, 8)
+
+local freecamClose = make("TextButton", {
+	Size = UDim2.new(0, 26, 0, 22),
+	Position = UDim2.new(1, -32, 0, 4),
+	BackgroundColor3 = COLORS.red,
+	Text = "X",
+	TextColor3 = COLORS.text,
+	Font = Enum.Font.SourceSansBold,
+	TextSize = 16,
+	ZIndex = 6,
+}, freecamTitle)
+corner(freecamClose, 6)
+
+local freecamToggle = make("TextButton", {
+	Size = UDim2.new(0, 120, 0, 40),
+	Position = UDim2.new(0, 10, 0, 38),
+	BackgroundColor3 = COLORS.blue,
+	Text = "Free Cam: OFF",
+	TextColor3 = COLORS.text,
+	Font = Enum.Font.GothamBold,
+	TextScaled = true,
+	ZIndex = 6,
+}, freecamFrame)
+make("UITextSizeConstraint", { MaxTextSize = 18, MinTextSize = 10 }, freecamToggle)
+corner(freecamToggle, 8)
+
+local freecamSpeedLabel = make("TextLabel", {
+	Size = UDim2.new(0, 72, 0, 40),
+	Position = UDim2.new(0, 138, 0, 38),
+	BackgroundColor3 = COLORS.panel,
+	TextColor3 = COLORS.text,
+	Font = Enum.Font.GothamBold,
+	TextSize = 22,
+	Text = tostring(freecamSpeed),
+	ZIndex = 6,
+}, freecamFrame)
+corner(freecamSpeedLabel, 8)
+
+local function freecamBtn(text, color, x, y)
+	local b = make("TextButton", {
+		Size = UDim2.new(0, 95, 0, 30),
+		Position = UDim2.new(0, x, 0, y),
+		BackgroundColor3 = color,
+		Text = text,
+		TextColor3 = COLORS.text,
+		Font = Enum.Font.GothamMedium,
+		TextSize = 15,
+		ZIndex = 6,
+	}, freecamFrame)
+	corner(b, 8)
+	return b
+end
+
+local freecamInc = freecamBtn("Speed +", COLORS.green, 10, 86)
+local freecamDec = freecamBtn("Speed -", COLORS.red, 115, 86)
+local freecamTp = freecamBtn("TP ke sini", COLORS.purple, 10, 124)
+
+local function refreshFreecamUI()
+	freecamToggle.Text = freecamOn and "Free Cam: ON" or "Free Cam: OFF"
+	freecamToggle.BackgroundColor3 = freecamOn and COLORS.green or COLORS.blue
+	freecamSpeedLabel.Text = tostring(freecamSpeed)
+	setActive(freecamButton, freecamOn)
+end
+
+local function stopFreecam()
+	if not freecamOn then return end
+	freecamOn = false
+	if freecamConn then freecamConn:Disconnect() freecamConn = nil end
+	if freecamInputBegan then freecamInputBegan:Disconnect() freecamInputBegan = nil end
+	if freecamInputChanged then freecamInputChanged:Disconnect() freecamInputChanged = nil end
+	if freecamInputEnded then freecamInputEnded:Disconnect() freecamInputEnded = nil end
+	local cam = workspace.CurrentCamera
+	if savedCamType then cam.CameraType = savedCamType end
+	if savedCamSubject then cam.CameraSubject = savedCamSubject end
+	local _, hum = getParts()
+	if hum then hum.AutoRotate = true end
+	refreshFreecamUI()
+end
+
+local function startFreecam()
+	if freecamOn then return end
+	local cam = workspace.CurrentCamera
+	local _, hum = getParts()
+	if not hum then
+		showNotification("Karakter belum siap.")
+		return
+	end
+	freecamOn = true
+	savedCamType = cam.CameraType
+	savedCamSubject = cam.CameraSubject
+	cam.CameraType = Enum.CameraType.Scriptable
+	freecamCf = cam.CFrame
+	local rx, ry, rz = freecamCf:ToOrientation()
+	freecamPitch, freecamYaw = rx, ry
+	hum.AutoRotate = false
+
+	local touchStart, touchLast
+
+	freecamInputBegan = UserInputService.InputBegan:Connect(function(input, processed)
+		if not freecamOn then return end
+		if input.UserInputType == Enum.UserInputType.Touch and not processed then
+			touchStart = input.Position
+			touchLast = input.Position
+		elseif input.KeyCode == Enum.KeyCode.W then freecamMove = Vector3.new(freecamMove.X, freecamMove.Y, -1)
+		elseif input.KeyCode == Enum.KeyCode.S then freecamMove = Vector3.new(freecamMove.X, freecamMove.Y, 1)
+		elseif input.KeyCode == Enum.KeyCode.A then freecamMove = Vector3.new(-1, freecamMove.Y, freecamMove.Z)
+		elseif input.KeyCode == Enum.KeyCode.D then freecamMove = Vector3.new(1, freecamMove.Y, freecamMove.Z)
+		elseif input.KeyCode == Enum.KeyCode.E then freecamMove = Vector3.new(freecamMove.X, 1, freecamMove.Z)
+		elseif input.KeyCode == Enum.KeyCode.Q then freecamMove = Vector3.new(freecamMove.X, -1, freecamMove.Z)
+		end
+	end)
+
+	freecamInputChanged = UserInputService.InputChanged:Connect(function(input)
+		if not freecamOn then return end
+		if input.UserInputType == Enum.UserInputType.Touch and touchLast then
+			local delta = input.Position - touchLast
+			touchLast = input.Position
+			freecamLook = Vector2.new(delta.X, delta.Y)
+		elseif input.UserInputType == Enum.UserInputType.MouseMovement
+			and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
+			freecamLook = Vector2.new(input.Delta.X, input.Delta.Y)
+		end
+	end)
+
+	freecamInputEnded = UserInputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.Touch then
+			touchStart, touchLast = nil, nil
+		elseif input.KeyCode == Enum.KeyCode.W or input.KeyCode == Enum.KeyCode.S then
+			freecamMove = Vector3.new(freecamMove.X, freecamMove.Y, 0)
+		elseif input.KeyCode == Enum.KeyCode.A or input.KeyCode == Enum.KeyCode.D then
+			freecamMove = Vector3.new(0, freecamMove.Y, freecamMove.Z)
+		elseif input.KeyCode == Enum.KeyCode.E or input.KeyCode == Enum.KeyCode.Q then
+			freecamMove = Vector3.new(freecamMove.X, 0, freecamMove.Z)
+		end
+	end)
+
+	freecamConn = RunService.RenderStepped:Connect(function(dt)
+		if not freecamOn then return end
+		local rotX, rotY = freecamLook.X, freecamLook.Y
+		freecamLook = Vector2.zero
+		freecamYaw -= math.rad(rotX) * 0.3
+		freecamPitch = math.clamp(freecamPitch - math.rad(rotY) * 0.3, -math.rad(89), math.rad(89))
+
+		local rot = CFrame.Angles(0, freecamYaw, 0) * CFrame.Angles(freecamPitch, 0, 0)
+		local pos = freecamCf.Position
+		if freecamMove.Magnitude > 0 then
+			local moveCf = CFrame.new(Vector3.zero) * rot
+			local move = moveCf:VectorToWorldSpace(freecamMove.Unit)
+			pos += move * freecamSpeed * dt
+		end
+		freecamCf = CFrame.new(pos) * rot
+		cam.CFrame = freecamCf
+	end)
+
+	refreshFreecamUI()
+end
+
+freecamToggle.MouseButton1Click:Connect(function()
+	if freecamOn then stopFreecam() else startFreecam() end
+end)
+
+freecamInc.MouseButton1Click:Connect(function()
+	freecamSpeed = math.min(500, freecamSpeed + 10)
+	refreshFreecamUI()
+end)
+freecamDec.MouseButton1Click:Connect(function()
+	freecamSpeed = math.max(5, freecamSpeed - 10)
+	refreshFreecamUI()
+end)
+freecamTp.MouseButton1Click:Connect(function()
+	if not freecamOn then
+		showNotification("Nyalakan Free Cam dulu.")
+		return
+	end
+	local _, _, root = getParts()
+	if not root then return end
+	root.CFrame = freecamCf
+	root.AssemblyLinearVelocity = Vector3.zero
+end)
+
+freecamClose.MouseButton1Click:Connect(function()
+	stopFreecam()
+	freecamFrame.Visible = false
+end)
+freecamButton.MouseButton1Click:Connect(function()
+	freecamFrame.Visible = not freecamFrame.Visible
+	if not freecamFrame.Visible then
+		stopFreecam()
+	end
+end)
+
+player.CharacterAdded:Connect(function()
+	stopFreecam()
+end)
+
 local lagOn = false
 local lagConn
 local lagSaved = setmetatable({}, { __mode = "k" })
@@ -2138,6 +2370,7 @@ instagramLink.MouseButton1Click:Connect(function()
 end)
 
 closeButton.MouseButton1Click:Connect(function()
+	stopFreecam()
 	InstantPpToggle.stop()
 	GrabToolsToggle.stop()
 	FloatToggle.stop()
