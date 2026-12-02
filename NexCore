@@ -1206,6 +1206,9 @@ local freecamInputChanged
 local freecamInputEnded
 local savedCamType
 local savedCamSubject
+local savedRootAnchored
+local freecamUp = false
+local freecamDown = false
 local freecamCf
 local freecamYaw, freecamPitch = 0, 0
 local freecamSpeed = 60
@@ -1214,8 +1217,8 @@ local freecamLook = Vector2.zero
 local freecamButton = addFeatureButton("Free Cam", 5, eyeGrid)
 
 local freecamFrame = make("Frame", {
-	Size = UDim2.new(0, 220, 0, 164),
-	Position = UDim2.new(0, 12, 0.5, -82),
+	Size = UDim2.new(0, 220, 0, 198),
+	Position = UDim2.new(0, 12, 0.5, -99),
 	BackgroundColor3 = COLORS.main,
 	Active = true,
 	Draggable = true,
@@ -1291,7 +1294,9 @@ end
 
 local freecamInc = freecamBtn("Speed +", COLORS.green, 10, 86)
 local freecamDec = freecamBtn("Speed -", COLORS.red, 115, 86)
-local freecamTp = freecamBtn("TP ke sini", COLORS.purple, 10, 124)
+local freecamUpBtn = freecamBtn("Naik", COLORS.button, 10, 124)
+local freecamDownBtn = freecamBtn("Turun", COLORS.button, 115, 124)
+local freecamTp = freecamBtn("TP ke sini", COLORS.purple, 10, 162)
 
 local function refreshFreecamUI()
 	freecamToggle.Text = freecamOn and "Free Cam: ON" or "Free Cam: OFF"
@@ -1310,16 +1315,20 @@ local function stopFreecam()
 	local cam = workspace.CurrentCamera
 	if savedCamType then cam.CameraType = savedCamType end
 	if savedCamSubject then cam.CameraSubject = savedCamSubject end
-	local _, hum = getParts()
+	local _, hum, root = getParts()
 	if hum then hum.AutoRotate = true end
+	if root and savedRootAnchored ~= nil then
+		root.Anchored = savedRootAnchored
+	end
+	freecamUp, freecamDown = false, false
 	refreshFreecamUI()
 end
 
 local function startFreecam()
 	if freecamOn then return end
 	local cam = workspace.CurrentCamera
-	local _, hum = getParts()
-	if not hum then
+	local _, hum, root = getParts()
+	if not (hum and root) then
 		showNotification("Karakter belum siap.")
 		return
 	end
@@ -1332,6 +1341,10 @@ local function startFreecam()
 	freecamPitch, freecamYaw = rx, ry
 	hum.AutoRotate = false
 
+	savedRootAnchored = root.Anchored
+	root.Anchored = true
+	root.AssemblyLinearVelocity = Vector3.zero
+
 	local touchStart, touchLast
 
 	freecamInputBegan = UserInputService.InputBegan:Connect(function(input, processed)
@@ -1339,12 +1352,8 @@ local function startFreecam()
 		if input.UserInputType == Enum.UserInputType.Touch and not processed then
 			touchStart = input.Position
 			touchLast = input.Position
-		elseif input.KeyCode == Enum.KeyCode.W then freecamMove = Vector3.new(freecamMove.X, freecamMove.Y, -1)
-		elseif input.KeyCode == Enum.KeyCode.S then freecamMove = Vector3.new(freecamMove.X, freecamMove.Y, 1)
-		elseif input.KeyCode == Enum.KeyCode.A then freecamMove = Vector3.new(-1, freecamMove.Y, freecamMove.Z)
-		elseif input.KeyCode == Enum.KeyCode.D then freecamMove = Vector3.new(1, freecamMove.Y, freecamMove.Z)
-		elseif input.KeyCode == Enum.KeyCode.E then freecamMove = Vector3.new(freecamMove.X, 1, freecamMove.Z)
-		elseif input.KeyCode == Enum.KeyCode.Q then freecamMove = Vector3.new(freecamMove.X, -1, freecamMove.Z)
+		elseif input.KeyCode == Enum.KeyCode.E then freecamUp = true
+		elseif input.KeyCode == Enum.KeyCode.Q then freecamDown = true
 		end
 	end)
 
@@ -1363,17 +1372,19 @@ local function startFreecam()
 	freecamInputEnded = UserInputService.InputEnded:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.Touch then
 			touchStart, touchLast = nil, nil
-		elseif input.KeyCode == Enum.KeyCode.W or input.KeyCode == Enum.KeyCode.S then
-			freecamMove = Vector3.new(freecamMove.X, freecamMove.Y, 0)
-		elseif input.KeyCode == Enum.KeyCode.A or input.KeyCode == Enum.KeyCode.D then
-			freecamMove = Vector3.new(0, freecamMove.Y, freecamMove.Z)
-		elseif input.KeyCode == Enum.KeyCode.E or input.KeyCode == Enum.KeyCode.Q then
-			freecamMove = Vector3.new(freecamMove.X, 0, freecamMove.Z)
+		elseif input.KeyCode == Enum.KeyCode.E then freecamUp = false
+		elseif input.KeyCode == Enum.KeyCode.Q then freecamDown = false
 		end
 	end)
 
 	freecamConn = RunService.RenderStepped:Connect(function(dt)
 		if not freecamOn then return end
+		local _, h, r = getParts()
+		if r and savedRootAnchored ~= nil and not r.Anchored then
+			r.Anchored = true
+		end
+		if r then r.AssemblyLinearVelocity = Vector3.zero end
+
 		local rotX, rotY = freecamLook.X, freecamLook.Y
 		freecamLook = Vector2.zero
 		freecamYaw -= math.rad(rotX) * 0.3
@@ -1381,10 +1392,23 @@ local function startFreecam()
 
 		local rot = CFrame.Angles(0, freecamYaw, 0) * CFrame.Angles(freecamPitch, 0, 0)
 		local pos = freecamCf.Position
-		if freecamMove.Magnitude > 0 then
-			local moveCf = CFrame.new(Vector3.zero) * rot
-			local move = moveCf:VectorToWorldSpace(freecamMove.Unit)
-			pos += move * freecamSpeed * dt
+
+		local moveInput = Vector3.zero
+		if h then
+			local md = h.MoveDirection
+			local flatLook = Vector3.new(cam.CFrame.LookVector.X, 0, cam.CFrame.LookVector.Z)
+			local flatRight = Vector3.new(cam.CFrame.RightVector.X, 0, cam.CFrame.RightVector.Z)
+			flatLook = flatLook.Magnitude > 0 and flatLook.Unit or Vector3.zero
+			flatRight = flatRight.Magnitude > 0 and flatRight.Unit or Vector3.zero
+			local forward = md:Dot(flatLook)
+			local right = md:Dot(flatRight)
+			moveInput = cam.CFrame.LookVector * forward + cam.CFrame.RightVector * right
+		end
+		local vertical = (freecamUp and 1 or 0) - (freecamDown and 1 or 0)
+		moveInput += Vector3.new(0, vertical, 0)
+
+		if moveInput.Magnitude > 0 then
+			pos += moveInput.Unit * freecamSpeed * dt
 		end
 		freecamCf = CFrame.new(pos) * rot
 		cam.CFrame = freecamCf
@@ -1412,9 +1436,31 @@ freecamTp.MouseButton1Click:Connect(function()
 	end
 	local _, _, root = getParts()
 	if not root then return end
+	local wasOn = freecamOn
+	stopFreecam()
 	root.CFrame = freecamCf
 	root.AssemblyLinearVelocity = Vector3.zero
+	if wasOn then
+		startFreecam()
+	end
 end)
+
+local function holdFreecam(btn, flagSetter)
+	btn.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch then
+			flagSetter(true)
+		end
+	end)
+	btn.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch then
+			flagSetter(false)
+		end
+	end)
+end
+holdFreecam(freecamUpBtn, function(v) freecamUp = v end)
+holdFreecam(freecamDownBtn, function(v) freecamDown = v end)
 
 freecamClose.MouseButton1Click:Connect(function()
 	stopFreecam()
