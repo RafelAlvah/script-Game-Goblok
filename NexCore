@@ -2684,6 +2684,331 @@ env.__NexCoreStopHover = function()
 	pcall(FollowToggle.stop)
 end
 cleanups[#cleanups + 1] = function() env.__NexCoreStopHover = nil end
+local autoQteOn = false
+local autoQteMode = "tap"
+local autoQteConn
+local autoQteBar
+local autoQteAccum = 0
+local autoQteButton = addFeatureButton("Auto Skill Check", 24, exploitGrid)
+
+local qteFrame = make("Frame", {
+	Size = UDim2.new(0, 230, 0, 160),
+	Position = UDim2.new(0, 12, 0.5, -80),
+	BackgroundColor3 = COLORS.main,
+	Active = true,
+	Draggable = true,
+	Visible = false,
+	ZIndex = 5,
+}, screenGui)
+corner(qteFrame, 8)
+frameStroke(qteFrame)
+
+local qteTitle = make("TextLabel", {
+	Size = UDim2.new(1, 0, 0, 30),
+	BackgroundColor3 = COLORS.bar,
+	TextColor3 = COLORS.text,
+	Font = Enum.Font.GothamBold,
+	TextSize = 14,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "  Auto Skill Check",
+	ZIndex = 5,
+}, qteFrame)
+corner(qteTitle, 8)
+
+local qteClose = make("TextButton", {
+	Size = UDim2.new(0, 26, 0, 22),
+	Position = UDim2.new(1, -32, 0, 4),
+	BackgroundColor3 = COLORS.red,
+	Text = "X",
+	TextColor3 = COLORS.text,
+	Font = Enum.Font.SourceSansBold,
+	TextSize = 16,
+	ZIndex = 6,
+}, qteTitle)
+corner(qteClose, 6)
+
+local qteToggle = make("TextButton", {
+	Size = UDim2.new(1, -20, 0, 38),
+	Position = UDim2.new(0, 10, 0, 38),
+	BackgroundColor3 = COLORS.blue,
+	Text = "Auto Skill Check: OFF",
+	TextColor3 = COLORS.text,
+	Font = Enum.Font.GothamBold,
+	TextScaled = true,
+	ZIndex = 6,
+}, qteFrame)
+make("UITextSizeConstraint", { MaxTextSize = 16, MinTextSize = 10 }, qteToggle)
+corner(qteToggle, 8)
+
+local qteKeyBox = make("TextBox", {
+	Size = UDim2.new(0, 140, 0, 32),
+	Position = UDim2.new(0, 10, 0, 84),
+	BackgroundColor3 = COLORS.panel,
+	TextColor3 = COLORS.text,
+	PlaceholderText = "Space",
+	PlaceholderColor3 = Color3.fromRGB(150, 150, 150),
+	Text = "Space",
+	Font = Enum.Font.GothamBold,
+	TextSize = 15,
+	ClearTextOnFocus = false,
+	ZIndex = 6,
+}, qteFrame)
+corner(qteKeyBox, 8)
+
+local qteModeButton = make("TextButton", {
+	Size = UDim2.new(0, 70, 0, 32),
+	Position = UDim2.new(0, 150, 0, 84),
+	BackgroundColor3 = COLORS.button,
+	Text = "Tap",
+	TextColor3 = COLORS.text,
+	Font = Enum.Font.GothamBold,
+	TextSize = 15,
+	ZIndex = 6,
+}, qteFrame)
+corner(qteModeButton, 8)
+
+local qteStatus = make("TextLabel", {
+	Size = UDim2.new(1, -20, 0, 36),
+	Position = UDim2.new(0, 10, 0, 122),
+	BackgroundTransparency = 1,
+	TextColor3 = Color3.fromRGB(180, 182, 200),
+	Font = Enum.Font.Gotham,
+	TextSize = 12,
+	TextWrapped = true,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextYAlignment = Enum.TextYAlignment.Top,
+	Text = "Mencari bar skill check di layar...",
+	ZIndex = 6,
+}, qteFrame)
+
+local function qteKeyCode()
+	local name = qteKeyBox.Text
+	if name == "" then name = "Space" end
+	local ok, kc = pcall(function() return Enum.KeyCode[name] end)
+	if ok and typeof(kc) == "EnumItem" then return kc end
+	return Enum.KeyCode.Space
+end
+
+local function qteSendKey(down)
+	local kc = qteKeyCode()
+	local ok = false
+	if down then
+		if keypress then ok = pcall(keypress, kc.Value) end
+		if not ok then
+			ok = pcall(function()
+				game:GetService("VirtualInputManager"):SendKeyEvent(true, kc, false, game)
+			end)
+		end
+	else
+		if keyrelease then ok = pcall(keyrelease, kc.Value) end
+		if not ok then
+			ok = pcall(function()
+				game:GetService("VirtualInputManager"):SendKeyEvent(false, kc, false, game)
+			end)
+		end
+	end
+	return ok
+end
+
+local function qteLooksLikeTrack(obj)
+	if not (obj:IsA("Frame") or obj:IsA("ImageLabel")) then return false end
+	if not obj.Visible then return false end
+	local sz = obj.AbsoluteSize
+	if sz.X < 80 or sz.Y < 4 or sz.Y > 90 then return false end
+	if sz.X < sz.Y * 2.5 then return false end
+	return true
+end
+
+local function qteChildCandidates(track)
+	local kids = {}
+	for _, c in ipairs(track:GetChildren()) do
+		if (c:IsA("Frame") or c:IsA("ImageLabel")) and c.Visible then
+			local sz = c.AbsoluteSize
+			if sz.X > 0 and sz.Y > 0 and sz.X < track.AbsoluteSize.X then
+				kids[#kids + 1] = c
+			end
+		end
+	end
+	return kids
+end
+
+local function qteFindTrack(root)
+	for _, obj in ipairs(root:GetDescendants()) do
+		if qteLooksLikeTrack(obj) then
+			local kids = qteChildCandidates(obj)
+			if #kids >= 2 then
+				return obj, kids
+			end
+		end
+	end
+	return nil
+end
+
+local function qteScanRoot()
+	for _, top in ipairs(playerGui:GetChildren()) do
+		if top.Name ~= "NexCoreGUI" then
+			local okTrack, track, kids = pcall(qteFindTrack, top)
+			if okTrack and track then
+				return track, kids
+			end
+		end
+	end
+	return nil
+end
+
+local function qteReset(releaseKey)
+	if autoQteBar and autoQteBar.holding and releaseKey ~= false then
+		qteSendKey(false)
+	end
+	autoQteBar = nil
+end
+
+local function stopAutoQte()
+	autoQteOn = false
+	if autoQteConn then autoQteConn:Disconnect() autoQteConn = nil end
+	qteReset()
+	qteStatus.Text = "Mencari bar skill check di layar..."
+	qteToggle.Text = "Auto Skill Check: OFF"
+	qteToggle.BackgroundColor3 = COLORS.blue
+	setActive(autoQteButton, false)
+end
+
+local function startAutoQte()
+	if autoQteOn then return end
+	autoQteOn = true
+	autoQteAccum = 0
+	qteToggle.Text = "Auto Skill Check: ON"
+	qteToggle.BackgroundColor3 = COLORS.green
+	setActive(autoQteButton, true)
+	qteStatus.Text = "Mencari bar skill check di layar..."
+
+	autoQteConn = RunService.Heartbeat:Connect(function(dt)
+		if not autoQteOn then return end
+		if not autoQteBar then
+			autoQteAccum += dt
+			if autoQteAccum < 0.3 then return end
+			autoQteAccum = 0
+			local track, kids = qteScanRoot()
+			if track then
+				autoQteBar = { track = track, kids = kids, samples = {}, sampleN = 0, inZone = false, holding = false }
+				qteStatus.Text = "Bar terdeteksi, menganalisis gerakan..."
+			end
+			return
+		end
+
+		if not autoQteBar.track.Parent or not autoQteBar.track.Visible then
+			qteReset()
+			qteStatus.Text = "Mencari bar skill check di layar..."
+			return
+		end
+
+		if not autoQteBar.marker then
+			autoQteBar.sampleN += 1
+			for _, k in ipairs(autoQteBar.kids) do
+				local list = autoQteBar.samples[k]
+				if not list then
+					list = {}
+					autoQteBar.samples[k] = list
+				end
+				list[#list + 1] = k.AbsolutePosition.X
+			end
+			if autoQteBar.sampleN >= 4 then
+				local bestMove, bestKid = -1, nil
+				local stillestMove, bestStillKid = math.huge, nil
+				for _, k in ipairs(autoQteBar.kids) do
+					local list = autoQteBar.samples[k]
+					local minV, maxV = math.huge, -math.huge
+					for _, v in ipairs(list) do
+						if v < minV then minV = v end
+						if v > maxV then maxV = v end
+					end
+					local move = maxV - minV
+					if move > bestMove then
+						bestMove = move
+						bestKid = k
+					end
+					if move < stillestMove then
+						stillestMove = move
+						bestStillKid = k
+					end
+				end
+				if bestKid and bestStillKid and bestKid ~= bestStillKid and bestMove > 1 then
+					autoQteBar.marker = bestKid
+					autoQteBar.zone = bestStillKid
+				else
+					table.sort(autoQteBar.kids, function(a, b)
+						return a.AbsoluteSize.X < b.AbsoluteSize.X
+					end)
+					autoQteBar.marker = autoQteBar.kids[1]
+					autoQteBar.zone = autoQteBar.kids[2] or autoQteBar.kids[1]
+				end
+				qteStatus.Text = "Melacak penanda dan zona target..."
+				if autoQteMode == "hold" and not autoQteBar.holding then
+					qteSendKey(true)
+					autoQteBar.holding = true
+				end
+			end
+			return
+		end
+
+		local marker, zone = autoQteBar.marker, autoQteBar.zone
+		if not marker.Parent or not zone.Parent then
+			qteReset()
+			qteStatus.Text = "Mencari bar skill check di layar..."
+			return
+		end
+
+		local markerCenter = marker.AbsolutePosition.X + marker.AbsoluteSize.X / 2
+		local zoneLeft = zone.AbsolutePosition.X
+		local zoneRight = zoneLeft + zone.AbsoluteSize.X
+		local inZone = markerCenter >= zoneLeft and markerCenter <= zoneRight
+
+		if autoQteMode == "tap" then
+			if inZone and not autoQteBar.inZone then
+				qteSendKey(true)
+				task.delay(0.05, function() qteSendKey(false) end)
+				qteStatus.Text = "Kena! Menekan tombol otomatis."
+			end
+		else
+			if not autoQteBar.holding then
+				qteSendKey(true)
+				autoQteBar.holding = true
+			end
+			if inZone and autoQteBar.holding then
+				qteSendKey(false)
+				autoQteBar.holding = false
+				qteStatus.Text = "Kena! Tombol dilepas tepat waktu."
+			end
+		end
+		autoQteBar.inZone = inZone
+	end)
+end
+
+qteToggle.MouseButton1Click:Connect(function()
+	if autoQteOn then stopAutoQte() else startAutoQte() end
+end)
+
+qteModeButton.MouseButton1Click:Connect(function()
+	autoQteMode = (autoQteMode == "tap") and "hold" or "tap"
+	qteModeButton.Text = (autoQteMode == "tap") and "Tap" or "Hold"
+	if autoQteBar and autoQteBar.holding and autoQteMode == "tap" then
+		qteSendKey(false)
+		autoQteBar.holding = false
+	end
+end)
+
+qteClose.MouseButton1Click:Connect(function()
+	stopAutoQte()
+	qteFrame.Visible = false
+end)
+autoQteButton.MouseButton1Click:Connect(function()
+	qteFrame.Visible = not qteFrame.Visible
+	if not qteFrame.Visible then
+		stopAutoQte()
+	end
+end)
+
+cleanups[#cleanups + 1] = stopAutoQte
 cleanups[#cleanups + 1] = WallToggle.stop
 end
 
