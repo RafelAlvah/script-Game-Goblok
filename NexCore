@@ -1175,7 +1175,58 @@ local function sortAndCap(list, maxCount)
 	return list
 end
 
-local playerRenderer, playerAccum = nil, 0
+local playerAccum = 0
+local playerEspCache = {}
+local PLAYER_ESP_FILL = Color3.fromRGB(255, 220, 0)
+local PLAYER_ESP_NAME = Color3.fromRGB(0, 150, 255)
+
+local function removePlayerEsp(p)
+	local entry = playerEspCache[p]
+	if entry then
+		if entry.Highlight then entry.Highlight:Destroy() end
+		if entry.Billboard then entry.Billboard:Destroy() end
+		playerEspCache[p] = nil
+	end
+end
+
+local function buildPlayerEsp(p, character, head)
+	removePlayerEsp(p)
+
+	local highlight = make("Highlight", {
+		Adornee = character,
+		FillColor = PLAYER_ESP_FILL,
+		OutlineColor = PLAYER_ESP_FILL,
+		FillTransparency = 0.65,
+		OutlineTransparency = 0,
+		DepthMode = Enum.HighlightDepthMode.AlwaysOnTop,
+	}, character)
+
+	local billboard = make("BillboardGui", {
+		Adornee = head,
+		Size = UDim2.fromOffset(180, 40),
+		StudsOffset = Vector3.new(0, 2.5, 0),
+		AlwaysOnTop = true,
+	}, character)
+
+	local label = make("TextLabel", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		TextColor3 = PLAYER_ESP_NAME,
+		TextStrokeTransparency = 0,
+		TextStrokeColor3 = Color3.new(0, 0, 0),
+		Font = Enum.Font.GothamBold,
+		TextSize = 14,
+		Text = "",
+	}, billboard)
+
+	playerEspCache[p] = {
+		character = character,
+		Highlight = highlight,
+		Billboard = billboard,
+		Label = label,
+	}
+	return playerEspCache[p]
+end
 
 local PlayerEsp = makeValueFeature({
 	title = "Player ESP",
@@ -1190,7 +1241,7 @@ local PlayerEsp = makeValueFeature({
 	anchor = Vector2.new(1, 0),
 	position = UDim2.new(1, -52, 0.5, -83),
 	onStart = function()
-		playerRenderer = createEspRenderer("NexCorePlayerESP", Color3.fromRGB(255, 60, 60))
+		playerEspCache = {}
 		playerAccum = 1
 	end,
 	onTick = function(dt, radius)
@@ -1199,36 +1250,47 @@ local PlayerEsp = makeValueFeature({
 		playerAccum = 0
 
 		local origin = getOrigin()
-		if not origin or not playerRenderer then return end
+		if not origin then return end
 
-		local list = {}
 		for _, p in ipairs(Players:GetPlayers()) do
 			if p ~= player then
-				local char = p.Character
-				local root = char and char:FindFirstChild("HumanoidRootPart")
-				local hum = char and char:FindFirstChildOfClass("Humanoid")
-				if root and hum and hum.Health > 0 then
+				local character = p.Character
+				local head = character and character:FindFirstChild("Head")
+				local hum = character and character:FindFirstChildOfClass("Humanoid")
+				local root = character and character:FindFirstChild("HumanoidRootPart")
+
+				if character and head and hum and hum.Health > 0 and root then
 					local d = (root.Position - origin).Magnitude
 					if d <= radius then
-						list[#list + 1] = {
-							model = char,
-							root = root,
-							dist = d,
-							text = p.DisplayName .. "\n" .. math.floor(d) .. " m",
-						}
+						local entry = playerEspCache[p]
+						if not entry or entry.character ~= character then
+							entry = buildPlayerEsp(p, character, head)
+						end
+						entry.Label.Text = p.DisplayName .. " [" .. math.floor(d) .. " studs]"
+					else
+						removePlayerEsp(p)
 					end
+				else
+					removePlayerEsp(p)
 				end
 			end
 		end
-		playerRenderer.update(sortAndCap(list, 40))
-	end,
-	onStop = function()
-		if playerRenderer then
-			playerRenderer.destroy()
-			playerRenderer = nil
+
+		for p in pairs(playerEspCache) do
+			if not p.Parent or p == player then
+				removePlayerEsp(p)
+			end
 		end
 	end,
+	onStop = function()
+		for p in pairs(playerEspCache) do
+			removePlayerEsp(p)
+		end
+		playerEspCache = {}
+	end,
 })
+
+track(Players.PlayerRemoving:Connect(removePlayerEsp))
 
 local npcCache = {}
 local npcConns = {}
