@@ -1234,11 +1234,29 @@ local npcCache = {}
 local npcConns = {}
 local npcRenderer, npcAccum, npcScanToken = nil, 0, nil
 
-local function addNpc(hum)
-	local model = hum.Parent
-	if model and model:IsA("Model") and not Players:GetPlayerFromCharacter(model) then
-		npcCache[model] = { hum = hum }
+local function addNpc(inst)
+	local model = inst.Parent
+	if not (model and model:IsA("Model")) then return end
+	if Players:GetPlayerFromCharacter(model) then return end
+	if model == player.Character then return end
+
+	local existing = npcCache[model]
+	if inst:IsA("Humanoid") then
+		if existing then
+			existing.hum = inst
+			existing.controller = nil
+		else
+			npcCache[model] = { hum = inst }
+		end
+	elseif inst:IsA("AnimationController") then
+		if not existing then
+			npcCache[model] = { controller = inst }
+		end
 	end
+end
+
+local function isNpcMarker(inst)
+	return inst:IsA("Humanoid") or inst:IsA("AnimationController")
 end
 
 local NpcEsp = makeValueFeature({
@@ -1259,10 +1277,10 @@ local NpcEsp = makeValueFeature({
 		npcAccum = 1
 
 		npcConns[#npcConns + 1] = workspace.DescendantAdded:Connect(function(d)
-			if d:IsA("Humanoid") then addNpc(d) end
+			if isNpcMarker(d) then addNpc(d) end
 		end)
 		npcConns[#npcConns + 1] = workspace.DescendantRemoving:Connect(function(d)
-			if d:IsA("Humanoid") and d.Parent then npcCache[d.Parent] = nil end
+			if isNpcMarker(d) and d.Parent then npcCache[d.Parent] = nil end
 		end)
 
 		local token = {}
@@ -1271,7 +1289,7 @@ local NpcEsp = makeValueFeature({
 			local all = workspace:GetDescendants()
 			for i, d in ipairs(all) do
 				if npcScanToken ~= token then return end
-				if d:IsA("Humanoid") then addNpc(d) end
+				if isNpcMarker(d) then addNpc(d) end
 				if i % 3000 == 0 then task.wait() end
 			end
 		end)
@@ -1286,10 +1304,16 @@ local NpcEsp = makeValueFeature({
 
 		local list = {}
 		for model, data in pairs(npcCache) do
-			local hum = data.hum
-			if not model.Parent or hum.Parent ~= model then
+			local hum, controller = data.hum, data.controller
+			local valid = false
+			if hum then
+				valid = model.Parent and hum.Parent == model
+			elseif controller then
+				valid = model.Parent and controller.Parent == model
+			end
+			if not valid then
 				npcCache[model] = nil
-			elseif hum.Health > 0 then
+			else
 				local root = data.root
 				if not root or not root.Parent then
 					root = model:FindFirstChild("HumanoidRootPart")
