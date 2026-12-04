@@ -1096,40 +1096,73 @@ local function createEspRenderer(name, color)
 
 	local function destroyEntry(a)
 		if a.box then a.box:Destroy() end
-		if a.gui then a.gui:Destroy() end
+		if a.nameGui then a.nameGui:Destroy() end
+		if a.distanceGui then a.distanceGui:Destroy() end
 	end
 
 	local function build(e)
 		local ok, cf, size = pcall(function()
 			return e.model:GetBoundingBox()
 		end)
-		if not ok then return nil end
+		if not ok or not size then return nil end
+
 		local box = make("BoxHandleAdornment", {
 			Adornee = e.root,
 			Size = size,
 			CFrame = e.root.CFrame:ToObjectSpace(cf),
 			Color3 = color,
-			Transparency = 0.6,
+			Transparency = 0.82,
 			AlwaysOnTop = true,
 			ZIndex = 1,
 		}, folder)
-		local gui = make("BillboardGui", {
+
+		local centerOffset = cf.Position - e.root.Position
+		local nameGui = make("BillboardGui", {
 			Adornee = e.root,
-			Size = UDim2.new(0, 120, 0, 32),
-			StudsOffsetWorldSpace = Vector3.new(0, size.Y / 2 + 1.5, 0),
+			Size = UDim2.fromOffset(180, 28),
+			StudsOffsetWorldSpace = centerOffset + Vector3.new(0, size.Y / 2 + 1.2, 0),
 			AlwaysOnTop = true,
 			LightInfluence = 0,
 		}, folder)
-		local label = make("TextLabel", {
-			Size = UDim2.new(1, 0, 1, 0),
+
+		local nameLabel = make("TextLabel", {
+			Size = UDim2.fromScale(1, 1),
 			BackgroundTransparency = 1,
 			TextColor3 = color,
-			TextStrokeTransparency = 0.4,
-			Font = Enum.Font.SourceSansBold,
+			TextStrokeColor3 = Color3.new(0, 0, 0),
+			TextStrokeTransparency = 0.15,
+			Font = Enum.Font.GothamBold,
 			TextSize = 14,
-			Text = "",
-		}, gui)
-		return { box = box, gui = gui, label = label, root = e.root }
+			Text = e.name or "",
+		}, nameGui)
+
+		local distanceGui = make("BillboardGui", {
+			Adornee = e.root,
+			Size = UDim2.fromOffset(140, 22),
+			StudsOffsetWorldSpace = centerOffset - Vector3.new(0, size.Y / 2 + 0.65, 0),
+			AlwaysOnTop = true,
+			LightInfluence = 0,
+		}, folder)
+
+		local distanceLabel = make("TextLabel", {
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			TextColor3 = color,
+			TextStrokeColor3 = Color3.new(0, 0, 0),
+			TextStrokeTransparency = 0.15,
+			Font = Enum.Font.GothamBold,
+			TextSize = 12,
+			Text = e.distance or "",
+		}, distanceGui)
+
+		return {
+			box = box,
+			nameGui = nameGui,
+			nameLabel = nameLabel,
+			distanceGui = distanceGui,
+			distanceLabel = distanceLabel,
+			root = e.root,
+		}
 	end
 
 	function renderer.update(list)
@@ -1142,12 +1175,28 @@ local function createEspRenderer(name, color)
 				a = nil
 				active[e.model] = nil
 			end
+
 			if not a then
 				a = build(e)
-				active[e.model] = a
+				if a then active[e.model] = a end
 			end
-			if a then a.label.Text = e.text end
+
+			if a then
+				local ok, cf, size = pcall(function()
+					return e.model:GetBoundingBox()
+				end)
+				if ok and size and e.root.Parent then
+					a.box.Size = size
+					a.box.CFrame = e.root.CFrame:ToObjectSpace(cf)
+					local centerOffset = cf.Position - e.root.Position
+					a.nameGui.StudsOffsetWorldSpace = centerOffset + Vector3.new(0, size.Y / 2 + 1.2, 0)
+					a.distanceGui.StudsOffsetWorldSpace = centerOffset - Vector3.new(0, size.Y / 2 + 0.65, 0)
+				end
+				a.nameLabel.Text = e.name or ""
+				a.distanceLabel.Text = e.distance or ""
+			end
 		end
+
 		for model, a in pairs(active) do
 			if not seen[model] then
 				destroyEntry(a)
@@ -1334,7 +1383,7 @@ local NpcEsp = makeValueFeature({
 	anchor = Vector2.new(1, 0),
 	position = UDim2.new(1, -72, 0.5, -23),
 	onStart = function()
-		npcRenderer = createEspRenderer("NexCoreNPCESP", Color3.fromRGB(255, 220, 0))
+		npcRenderer = createEspRenderer("NexCoreNPCESP", Color3.fromRGB(255, 0, 0))
 		npcCache = {}
 		npcAccum = 1
 
@@ -1390,7 +1439,8 @@ local NpcEsp = makeValueFeature({
 							model = model,
 							root = root,
 							dist = d,
-							text = model.Name .. "\n" .. math.floor(d) .. " m",
+							name = model.Name,
+							distance = tostring(math.floor(d)) .. " studs",
 						}
 					end
 				end
