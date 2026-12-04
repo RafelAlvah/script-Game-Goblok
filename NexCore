@@ -55,19 +55,19 @@ local function corner(obj, radius)
 end
 
 local COLORS = {
-	main = Color3.fromRGB(18, 19, 25),
-	bar = Color3.fromRGB(24, 25, 33),
-	panel = Color3.fromRGB(25, 26, 34),
-	button = Color3.fromRGB(35, 37, 48),
-	buttonActive = Color3.fromRGB(49, 43, 72),
-	text = Color3.fromRGB(239, 239, 245),
-	red = Color3.fromRGB(220, 76, 88),
-	redSoft = Color3.fromRGB(105, 105, 119),
-	green = Color3.fromRGB(55, 177, 125),
-	blue = Color3.fromRGB(105, 86, 205),
-	purple = Color3.fromRGB(119, 91, 220),
-	purpleBorder = Color3.fromRGB(151, 128, 238),
-	stroke = Color3.fromRGB(49, 50, 64),
+	main = Color3.fromRGB(15, 17, 29),
+	bar = Color3.fromRGB(17, 19, 32),
+	panel = Color3.fromRGB(22, 24, 41),
+	button = Color3.fromRGB(31, 34, 55),
+	buttonActive = Color3.fromRGB(65, 43, 112),
+	text = Color3.fromRGB(236, 238, 248),
+	red = Color3.fromRGB(235, 75, 90),
+	redSoft = Color3.fromRGB(245, 176, 65),
+	green = Color3.fromRGB(46, 196, 140),
+	blue = Color3.fromRGB(86, 120, 255),
+	purple = Color3.fromRGB(139, 76, 255),
+	purpleBorder = Color3.fromRGB(174, 130, 255),
+	stroke = Color3.fromRGB(62, 62, 92),
 }
 
 local function frameStroke(obj)
@@ -121,7 +121,7 @@ local function showNotification(text)
 	end)
 end
 
-local MAIN_W, MAIN_H = 410, 286
+local MAIN_W, MAIN_H = 640, 380
 
 local mainFrame = make("Frame", {
 	Size = UDim2.new(0, MAIN_W, 0, MAIN_H),
@@ -130,19 +130,19 @@ local mainFrame = make("Frame", {
 	Active = true,
 	Draggable = true,
 }, screenGui)
-corner(mainFrame, 9)
+corner(mainFrame, 10)
 frameStroke(mainFrame)
 make("UIGradient", {
-	Color = ColorSequence.new(Color3.fromRGB(21, 22, 30), Color3.fromRGB(18, 19, 25)),
+	Color = ColorSequence.new(Color3.fromRGB(30, 30, 44), Color3.fromRGB(16, 16, 24)),
 	Rotation = 90,
 }, mainFrame)
 
 local titleBar = make("TextLabel", {
-	Size = UDim2.new(1, 0, 0, 34),
+	Size = UDim2.new(1, 0, 0, 40),
 	BackgroundColor3 = COLORS.bar,
 	TextColor3 = COLORS.text,
 	Font = Enum.Font.GothamBold,
-	TextSize = 14,
+	TextSize = 16,
 	RichText = true,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	Text = '  NexCore <font color="rgb(176,150,255)">Universal</font>',
@@ -150,8 +150,8 @@ local titleBar = make("TextLabel", {
 corner(titleBar, 10)
 
 local closeButton = make("TextButton", {
-	Size = UDim2.new(0, 25, 0, 24),
-	Position = UDim2.new(1, -31, 0, 5),
+	Size = UDim2.new(0, 30, 0, 26),
+	Position = UDim2.new(1, -36, 0, 7),
 	BackgroundColor3 = COLORS.red,
 	Text = "X",
 	TextColor3 = COLORS.text,
@@ -161,8 +161,8 @@ local closeButton = make("TextButton", {
 corner(closeButton, 6)
 
 local minimizeButton = make("TextButton", {
-	Size = UDim2.new(0, 25, 0, 24),
-	Position = UDim2.new(1, -60, 0, 5),
+	Size = UDim2.new(0, 30, 0, 26),
+	Position = UDim2.new(1, -72, 0, 7),
 	BackgroundColor3 = COLORS.redSoft,
 	Text = "-",
 	TextColor3 = COLORS.text,
@@ -172,16 +172,16 @@ local minimizeButton = make("TextButton", {
 corner(minimizeButton, 6)
 
 local sidebar = make("Frame", {
-	Size = UDim2.new(0, 46, 1, -54),
-	Position = UDim2.new(0, 10, 0, 44),
+	Size = UDim2.new(0, 48, 1, -60),
+	Position = UDim2.new(0, 8, 0, 50),
 	BackgroundColor3 = COLORS.panel,
 }, mainFrame)
 corner(sidebar, 8)
 frameStroke(sidebar)
 
 local homeButton = make("TextButton", {
-	Size = UDim2.new(0, 38, 0, 38),
-	Position = UDim2.new(0, 4, 0, 5),
+	Size = UDim2.new(0, 36, 0, 36),
+	Position = UDim2.new(0, 4, 0, 4),
 	BackgroundColor3 = COLORS.buttonActive,
 	Text = "",
 	TextColor3 = COLORS.text,
@@ -194,7 +194,7 @@ sideStroke(homeButton)
 
 local eyeButton = make("TextButton", {
 	Size = UDim2.new(0, 36, 0, 36),
-	Position = UDim2.new(0, 4, 0, 47),
+	Position = UDim2.new(0, 4, 0, 44),
 	BackgroundColor3 = COLORS.button,
 	Text = "",
 	TextColor3 = COLORS.text,
@@ -207,7 +207,7 @@ sideStroke(eyeButton)
 
 local serverButton = make("TextButton", {
 	Size = UDim2.new(0, 36, 0, 36),
-	Position = UDim2.new(0, 4, 0, 89),
+	Position = UDim2.new(0, 4, 0, 84),
 	BackgroundColor3 = COLORS.button,
 	Text = "",
 	AutoButtonColor = true,
@@ -217,7 +217,7 @@ sideStroke(serverButton)
 
 local exploitButton = make("TextButton", {
 	Size = UDim2.new(0, 36, 0, 36),
-	Position = UDim2.new(0, 4, 0, 131),
+	Position = UDim2.new(0, 4, 0, 124),
 	BackgroundColor3 = COLORS.button,
 	Text = "",
 	AutoButtonColor = true,
@@ -227,7 +227,7 @@ sideStroke(exploitButton)
 
 local aboutButton = make("TextButton", {
 	Size = UDim2.new(0, 36, 0, 36),
-	Position = UDim2.new(0, 4, 0, 173),
+	Position = UDim2.new(0, 4, 0, 164),
 	BackgroundColor3 = COLORS.button,
 	Text = "",
 	AutoButtonColor = true,
@@ -235,22 +235,57 @@ local aboutButton = make("TextButton", {
 corner(aboutButton, 6)
 sideStroke(aboutButton)
 
--- Ikon sederhana agar sidebar lebih bersih dan ringan.
-homeButton.Text = "⌂"
-eyeButton.Text = "◉"
-serverButton.Text = "≡"
-exploitButton.Text = "⚡"
-aboutButton.Text = "i"
+local function iconPart(parent, size, pos, color, radius, rotation)
+	local f = make("Frame", {
+		Size = size,
+		Position = pos,
+		BackgroundColor3 = color,
+		BorderSizePixel = 0,
+		Rotation = rotation or 0,
+		ZIndex = 3,
+	}, parent)
+	if radius then corner(f, radius) end
+	return f
+end
 
-for _, iconButton in ipairs({homeButton, eyeButton, serverButton, exploitButton, aboutButton}) do
-	iconButton.Font = Enum.Font.GothamBold
-	iconButton.TextSize = 20
-	iconButton.TextColor3 = COLORS.text
+local ICON_WHITE = Color3.fromRGB(235, 235, 235)
+local ICON_DARK = Color3.fromRGB(34, 34, 48)
+
+do
+	iconPart(homeButton, UDim2.new(0, 14, 0, 14), UDim2.new(0, 11, 0, 7), ICON_WHITE, 2, 45)
+	iconPart(homeButton, UDim2.new(0, 16, 0, 12), UDim2.new(0, 10, 0, 18), ICON_WHITE, 2)
+	iconPart(homeButton, UDim2.new(0, 5, 0, 8), UDim2.new(0, 15, 0, 22), ICON_DARK, 1)
+
+	iconPart(eyeButton, UDim2.new(0, 24, 0, 13), UDim2.new(0, 6, 0, 11), ICON_WHITE, 7)
+	iconPart(eyeButton, UDim2.new(0, 11, 0, 11), UDim2.new(0, 12, 0, 12), ICON_DARK, 6)
+	iconPart(eyeButton, UDim2.new(0, 4, 0, 4), UDim2.new(0, 16, 0, 16), ICON_WHITE, 2)
+
+	iconPart(aboutButton, UDim2.new(0, 24, 0, 24), UDim2.new(0, 6, 0, 6), ICON_WHITE, 12)
+	iconPart(aboutButton, UDim2.new(0, 4, 0, 4), UDim2.new(0, 16, 0, 10), ICON_DARK, 2)
+	iconPart(aboutButton, UDim2.new(0, 4, 0, 9), UDim2.new(0, 16, 0, 16), ICON_DARK, 2)
+
+	local skullRed = Color3.fromRGB(230, 50, 50)
+	local skullDark = Color3.fromRGB(30, 30, 30)
+	iconPart(exploitButton, UDim2.new(0, 22, 0, 18), UDim2.new(0, 7, 0, 5), skullRed, 9)
+	iconPart(exploitButton, UDim2.new(0, 12, 0, 9), UDim2.new(0, 12, 0, 18), skullRed, 3)
+	iconPart(exploitButton, UDim2.new(0, 5, 0, 5), UDim2.new(0, 10, 0, 12), skullDark, 3)
+	iconPart(exploitButton, UDim2.new(0, 5, 0, 5), UDim2.new(0, 21, 0, 12), skullDark, 3)
+	iconPart(exploitButton, UDim2.new(0, 3, 0, 3), UDim2.new(0, 16.5, 0, 17), skullDark, 1)
+	iconPart(exploitButton, UDim2.new(0, 1, 0, 5), UDim2.new(0, 15, 0, 22), skullDark)
+	iconPart(exploitButton, UDim2.new(0, 1, 0, 5), UDim2.new(0, 18, 0, 22), skullDark)
+	iconPart(exploitButton, UDim2.new(0, 1, 0, 5), UDim2.new(0, 21, 0, 22), skullDark)
+
+	for i = 0, 2 do
+		local y = 7 + i * 9
+		iconPart(serverButton, UDim2.new(0, 22, 0, 7), UDim2.new(0, 7, 0, y), ICON_WHITE, 2)
+		iconPart(serverButton, UDim2.new(0, 3, 0, 3), UDim2.new(0, 11, 0, y + 2), ICON_DARK, 2)
+		iconPart(serverButton, UDim2.new(0, 6, 0, 2), UDim2.new(0, 20, 0, y + 2.5), ICON_DARK, 1)
+	end
 end
 
 local contentFrame = make("Frame", {
-	Size = UDim2.new(1, -78, 1, -54),
-	Position = UDim2.new(0, 68, 0, 44),
+	Size = UDim2.new(1, -76, 1, -60),
+	Position = UDim2.new(0, 68, 0, 50),
 	BackgroundColor3 = COLORS.panel,
 }, mainFrame)
 corner(contentFrame, 8)
@@ -285,28 +320,39 @@ local aboutPage = make("Frame", {
 }, contentFrame)
 
 local function pageLabel(text, parent)
-	return make("TextLabel", {
-		Size = UDim2.new(1, -20, 0, 26),
-		Position = UDim2.new(0, 10, 0, 6),
+	local heading = make("TextLabel", {
+		Size = UDim2.new(1, -20, 0, 30),
+		Position = UDim2.new(0, 12, 0, 7),
 		BackgroundTransparency = 1,
 		TextColor3 = COLORS.text,
 		Font = Enum.Font.GothamBold,
-		TextSize = 13,
+		TextSize = 19,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Text = text,
 	}, parent)
+	return heading
 end
 
 local function pageGrid(parent)
-	local g = make("Frame", {
-		Size = UDim2.new(1, -20, 1, -80),
-		Position = UDim2.new(0, 10, 0, 38),
+	local g = make("ScrollingFrame", {
+		Size = UDim2.new(1, -20, 1, -48),
+		Position = UDim2.new(0, 10, 0, 42),
 		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 3,
+		ScrollBarImageColor3 = COLORS.purpleBorder,
+		CanvasSize = UDim2.new(0, 0, 0, 0),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
 	}, parent)
 	make("UIGridLayout", {
-		CellSize = UDim2.new(0, 82, 0, 48),
-		CellPadding = UDim2.new(0, 8, 0, 8),
+		CellSize = UDim2.new(0.5, -7, 0, 76),
+		CellPadding = UDim2.new(0, 10, 0, 10),
 		SortOrder = Enum.SortOrder.LayoutOrder,
+	}, g)
+	make("UIPadding", {
+		PaddingRight = UDim.new(0, 4),
+		PaddingBottom = UDim.new(0, 6),
 	}, g)
 	return g
 end
@@ -349,35 +395,121 @@ exploitButton.MouseButton1Click:Connect(function() showPage("exploit") end)
 aboutButton.MouseButton1Click:Connect(function() showPage("about") end)
 showPage("home")
 
+local FEATURE_DESCRIPTIONS = {
+	["Fly"] = "Move freely through the map",
+	["Inf Jump"] = "Jump again while in the air",
+	["No Clip"] = "Toggle character collision",
+	["Speed"] = "Adjust movement speed",
+	["Tpwalk"] = "Move with adjustable steps",
+	["Ghost"] = "Switch character presentation",
+	["Player ESP"] = "Show player highlights",
+	["NPC ESP"] = "Show NPC highlights",
+	["Brightness"] = "Adjust world lighting",
+	["Free Cam"] = "Move the camera freely",
+	["Reduce Lag"] = "Adjust visual effects",
+	["Rejoin"] = "Reconnect to this server",
+	["ServerHop"] = "Find another server",
+	["Full ServerHop"] = "Search for a less crowded server",
+	["Teleport"] = "Open teleport controls",
+	["Anti AFK"] = "Keep the session active",
+	["Goto"] = "Go to the selected player",
+	["Refresh"] = "Refresh player information",
+	["Auto Skill Check"] = "Open skill-check settings",
+	["View"] = "View the selected player",
+}
+
 local function addFeatureButton(text, order, parent)
 	local b = make("TextButton", {
 		BackgroundColor3 = COLORS.button,
-		Text = text,
+		Text = "",
 		TextColor3 = COLORS.text,
 		Font = Enum.Font.GothamMedium,
-		TextScaled = true,
+		AutoButtonColor = false,
 		LayoutOrder = order,
-		AutoButtonColor = true,
+		ClipsDescendants = true,
 	}, parent or grid)
-	make("UITextSizeConstraint", { MaxTextSize = 14, MinTextSize = 8 }, b)
-	make("UIPadding", {
-		PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4),
-	}, b)
-	corner(b, 7)
+	corner(b, 12)
 	local stroke = make("UIStroke", {
-		Color = COLORS.purpleBorder,
-		Thickness = 2,
-		Enabled = false,
+		Color = COLORS.stroke,
+		Thickness = 1,
+		Enabled = true,
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 	}, b)
-	b:SetAttribute("stroke", true)
+
+	local iconBox = make("Frame", {
+		Size = UDim2.new(0, 42, 0, 42),
+		Position = UDim2.new(0, 12, 0.5, -21),
+		BackgroundColor3 = COLORS.buttonActive,
+		BorderSizePixel = 0,
+	}, b)
+	corner(iconBox, 11)
+	make("TextLabel", {
+		Size = UDim2.new(1, 0, 1, 0),
+		BackgroundTransparency = 1,
+		Text = string.sub(text, 1, 1):upper(),
+		TextColor3 = COLORS.purpleBorder,
+		Font = Enum.Font.GothamBold,
+		TextSize = 20,
+	}, iconBox)
+
+	make("TextLabel", {
+		Size = UDim2.new(1, -100, 0, 22),
+		Position = UDim2.new(0, 64, 0, 15),
+		BackgroundTransparency = 1,
+		Text = text,
+		TextColor3 = COLORS.text,
+		Font = Enum.Font.GothamBold,
+		TextSize = 14,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	}, b)
+	make("TextLabel", {
+		Size = UDim2.new(1, -100, 0, 18),
+		Position = UDim2.new(0, 64, 0, 38),
+		BackgroundTransparency = 1,
+		Text = FEATURE_DESCRIPTIONS[text] or "Open feature controls",
+		TextColor3 = Color3.fromRGB(164, 168, 190),
+		Font = Enum.Font.Gotham,
+		TextSize = 10,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	}, b)
+
+	local switch = make("Frame", {
+		Name = "StateTrack",
+		Size = UDim2.new(0, 34, 0, 19),
+		Position = UDim2.new(1, -46, 0.5, -9),
+		BackgroundColor3 = Color3.fromRGB(74, 77, 99),
+		BorderSizePixel = 0,
+	}, b)
+	corner(switch, 10)
+	local knob = make("Frame", {
+		Name = "StateKnob",
+		Size = UDim2.new(0, 13, 0, 13),
+		Position = UDim2.new(0, 3, 0.5, -6.5),
+		BackgroundColor3 = Color3.fromRGB(235, 235, 245),
+		BorderSizePixel = 0,
+	}, switch)
+	corner(knob, 7)
+
+	b:SetAttribute("FeatureName", text)
 	return b, stroke
 end
 
 local function setActive(btn, on)
-	btn.BackgroundColor3 = on and COLORS.purple or COLORS.button
-	local stroke = btn:FindFirstChildOfClass("UIStroke")
-	if stroke then stroke.Enabled = on end
+	local switch = btn and btn:FindFirstChild("StateTrack")
+	local knob = switch and switch:FindFirstChild("StateKnob")
+	if switch then
+		switch.BackgroundColor3 = on and COLORS.purple or Color3.fromRGB(74, 77, 99)
+	end
+	if knob then
+		knob.Position = on and UDim2.new(1, -16, 0.5, -6.5) or UDim2.new(0, 3, 0.5, -6.5)
+	end
+	local stroke = btn and btn:FindFirstChildOfClass("UIStroke")
+	if stroke then
+		stroke.Color = on and COLORS.purpleBorder or COLORS.stroke
+		stroke.Thickness = on and 1.5 or 1
+	end
 end
 
 local flyGridButton = addFeatureButton("Fly", 1)
@@ -388,7 +520,7 @@ minimizeButton.MouseButton1Click:Connect(function()
 	sidebar.Visible = not minimized
 	contentFrame.Visible = not minimized
 	notification.Visible = false
-	mainFrame.Size = minimized and UDim2.new(0, MAIN_W, 0, 30) or UDim2.new(0, MAIN_W, 0, MAIN_H)
+	mainFrame.Size = minimized and UDim2.new(0, MAIN_W, 0, 40) or UDim2.new(0, MAIN_W, 0, MAIN_H)
 end)
 
 local Fly = {
@@ -2456,8 +2588,8 @@ end
 
 do
 local nameBox = make("TextBox", {
-	Size = UDim2.new(1, -20, 0, 26),
-	Position = UDim2.new(0, 10, 0, 34),
+	Size = UDim2.new(1, -24, 0, 30),
+	Position = UDim2.new(0, 12, 0, 42),
 	BackgroundColor3 = COLORS.button,
 	TextColor3 = COLORS.text,
 	PlaceholderText = "Nama player (boleh sebagian)",
@@ -2470,8 +2602,8 @@ local nameBox = make("TextBox", {
 corner(nameBox, 6)
 
 local exploitGrid = make("ScrollingFrame", {
-	Size = UDim2.new(1, -20, 1, -72),
-	Position = UDim2.new(0, 10, 0, 66),
+	Size = UDim2.new(1, -20, 1, -88),
+	Position = UDim2.new(0, 10, 0, 80),
 	BackgroundTransparency = 1,
 	BorderSizePixel = 0,
 	ScrollBarThickness = 4,
@@ -2481,8 +2613,8 @@ local exploitGrid = make("ScrollingFrame", {
 	ScrollingDirection = Enum.ScrollingDirection.Y,
 }, exploitPage)
 make("UIGridLayout", {
-	CellSize = UDim2.new(0, 76, 0, 44),
-	CellPadding = UDim2.new(0, 8, 0, 8),
+	CellSize = UDim2.new(0.5, -7, 0, 76),
+	CellPadding = UDim2.new(0, 10, 0, 10),
 	SortOrder = Enum.SortOrder.LayoutOrder,
 }, exploitGrid)
 make("UIPadding", { PaddingRight = UDim.new(0, 8) }, exploitGrid)
@@ -3090,8 +3222,8 @@ local function openLink(url, label)
 end
 
 local aboutCard = make("Frame", {
-	Size = UDim2.new(1, -20, 0, 100),
-	Position = UDim2.new(0, 10, 0, 36),
+	Size = UDim2.new(1, -24, 0, 150),
+	Position = UDim2.new(0, 12, 0, 48),
 	BackgroundColor3 = COLORS.button,
 }, aboutPage)
 corner(aboutCard, 8)
@@ -3099,7 +3231,7 @@ frameStroke(aboutCard)
 
 make("TextLabel", {
 	Size = UDim2.new(1, -24, 0, 20),
-	Position = UDim2.new(0, 12, 0, 8),
+	Position = UDim2.new(0, 16, 0, 16),
 	BackgroundTransparency = 1,
 	Font = Enum.Font.GothamBold,
 	TextSize = 15,
@@ -3110,7 +3242,7 @@ make("TextLabel", {
 
 make("TextLabel", {
 	Size = UDim2.new(1, -24, 0, 16),
-	Position = UDim2.new(0, 12, 0, 28),
+	Position = UDim2.new(0, 16, 0, 42),
 	BackgroundTransparency = 1,
 	Font = Enum.Font.GothamMedium,
 	TextSize = 11,
@@ -3121,7 +3253,7 @@ make("TextLabel", {
 
 make("TextLabel", {
 	Size = UDim2.new(1, -24, 0, 50),
-	Position = UDim2.new(0, 12, 0, 46),
+	Position = UDim2.new(0, 16, 0, 66),
 	BackgroundTransparency = 1,
 	Font = Enum.Font.Gotham,
 	TextSize = 12,
@@ -3135,7 +3267,7 @@ make("TextLabel", {
 local function linkButton(text, x, drawIcon)
 	local b = make("TextButton", {
 		Size = UDim2.new(0, 131, 0, 36),
-		Position = UDim2.new(0, x, 0, 146),
+		Position = UDim2.new(0, x, 0, 218),
 		BackgroundColor3 = COLORS.button,
 		Text = text,
 		TextColor3 = COLORS.text,
