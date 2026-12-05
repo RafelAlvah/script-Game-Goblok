@@ -62,7 +62,12 @@ local function tw(obj, t, style, dir, props)
 	return tween
 end
 
-local FX = { page = "home", pages = {} }
+local FX = { page = "home", pages = {}, persist = { list = {} } }
+
+-- daftar fitur yang disimpan otomatis: get() -> state, set(state) -> terapkan (nil = matikan)
+function FX.reg(key, get, set)
+	FX.persist.list[#FX.persist.list + 1] = { key = key, get = get, set = set }
+end
 
 function FX.scale(btn)
 	local s = btn:FindFirstChild("FxScale")
@@ -162,6 +167,7 @@ local notifToken = 0
 local NOTIF_SHOWN = UDim2.new(1, -10, 1, -10)
 local NOTIF_HIDDEN = UDim2.new(1, -10, 1, 8)
 local function showNotification(text)
+	if FX.silent then return end
 	notifToken += 1
 	local token = notifToken
 	notification.Text = text
@@ -185,6 +191,163 @@ local function showNotification(text)
 			end
 		end)
 	end)
+end
+
+-- ===================== AUTO SAVE & SESI (inti) =====================
+-- Fitur yang nyala disimpan otomatis per game ke file "NexCore/Saves.json" (folder workspace executor).
+-- Saat script dijalankan lagi di game yang sama, fitur yang tersimpan langsung diaktifkan.
+-- "Sesi" = preset bernama yang bisa dibuat dan di-load kapan saja (lewat tombol Sesi di kategori Exploit).
+FX.FILE = "NexCore/Saves.json"
+FX.gameKey = tostring((game.GameId ~= 0 and game.GameId) or game.PlaceId)
+FX.db = { settings = { autoSave = true, autoLoad = true }, games = {}, sessions = {} }
+FX.canFile = not not (writefile and readfile and isfile)
+
+function FX.dbLoad()
+	if not FX.canFile then return end
+	pcall(function()
+		if not isfile(FX.FILE) then return end
+		local data = game:GetService("HttpService"):JSONDecode(readfile(FX.FILE))
+		if type(data) ~= "table" then return end
+		if type(data.settings) == "table" then
+			for k, v in pairs(data.settings) do FX.db.settings[k] = v end
+		end
+		if type(data.games) == "table" then FX.db.games = data.games end
+		if type(data.sessions) == "table" then FX.db.sessions = data.sessions end
+	end)
+end
+
+function FX.dbSave()
+	if not FX.canFile then return false end
+	return (pcall(function()
+		if makefolder and isfolder and not isfolder("NexCore") then makefolder("NexCore") end
+		writefile(FX.FILE, game:GetService("HttpService"):JSONEncode(FX.db))
+	end))
+end
+FX.dbLoad()
+
+-- tanda tangan kanonik (urutan key tetap) buat deteksi perubahan tanpa nulis file terus-menerus
+function FX.sig(v)
+	if type(v) == "table" then
+		local keys = {}
+		for k in pairs(v) do keys[#keys + 1] = tostring(k) end
+		table.sort(keys)
+		local parts = {}
+		for _, k in ipairs(keys) do parts[#parts + 1] = k .. "=" .. FX.sig(v[k]) end
+		return "{" .. table.concat(parts, ",") .. "}"
+	end
+	return tostring(v)
+end
+
+function FX.isOn(v)
+	return v == true or (type(v) == "table" and v.on == true)
+end
+
+function FX.snapshot()
+	local out = {}
+	for _, e in ipairs(FX.persist.list) do
+		local ok, v = pcall(e.get)
+		if ok and v ~= nil then out[e.key] = v end
+	end
+	return out
+end
+
+-- terapkan state: resetOthers = true -> fitur yang tidak ada di state ikut dimatikan (dipakai buat Sesi)
+function FX.apply(features, resetOthers)
+	local n = 0
+	FX.silent = true
+	for _, e in ipairs(FX.persist.list) do
+		local v = features and features[e.key]
+		if v ~= nil or resetOthers then
+			local ok = pcall(e.set, v)
+			if ok and FX.isOn(v) then n += 1 end
+			task.wait()
+		end
+	end
+	FX.silent = false
+	return n
+end
+
+function FX.waitChar()
+	local t0 = os.clock()
+	while os.clock() - t0 < 10 do
+		local c = player.Character
+		if c and c:FindFirstChildOfClass("Humanoid") and c:FindFirstChild("HumanoidRootPart") then
+			return true
+		end
+		task.wait(0.2)
+	end
+	return false
+end
+
+function FX.autoSave()
+	if FX.frozen or not FX.ready or not FX.db.settings.autoSave then return end
+	local c = player.Character
+	local hum = c and c:FindFirstChildOfClass("Humanoid")
+	if not hum or hum.Health <= 0 then return end -- jangan simpan saat mati / respawn
+	local snap = FX.snapshot()
+	local s = FX.sig(snap)
+	if s == FX.lastSig then return end
+	FX.lastSig = s
+	FX.db.games[FX.gameKey] = { features = snap, t = os.time() }
+	FX.dbSave()
+end
+
+-- dipanggil sekali setelah UI selesai: auto-load fitur tersimpan, lalu mulai auto-save
+function FX.start()
+	if FX.started then return end
+	FX.started = true
+	task.spawn(function()
+		local saved = FX.db.games[FX.gameKey]
+		if FX.db.settings.autoLoad and type(saved) == "table" and type(saved.features) == "table" then
+			FX.waitChar()
+			task.wait(0.4)
+			local n = FX.apply(saved.features, false)
+			if n > 0 then showNotification("Auto Load: " .. n .. " fitur diaktifkan") end
+		end
+		FX.lastSig = FX.sig(FX.snapshot())
+		FX.ready = true
+		while not FX.frozen and screenGui.Parent do
+			task.wait(0.6)
+			pcall(FX.autoSave)
+		end
+	end)
+end
+
+-- ---------- sesi ----------
+function FX.sessionNames()
+	local names = {}
+	for name in pairs(FX.db.sessions) do names[#names + 1] = name end
+	table.sort(names, function(a, b) return a:lower() < b:lower() end)
+	return names
+end
+
+function FX.saveSession(name)
+	name = tostring(name or ""):gsub("^%s+", ""):gsub("%s+$", "")
+	name = name:sub(1, 24)
+	if name == "" then return false, "Isi nama sesi dulu" end
+	local existed = FX.db.sessions[name] ~= nil
+	FX.db.sessions[name] = { features = FX.snapshot(), t = os.time() }
+	local wrote = FX.dbSave()
+	if not FX.canFile then
+		return true, "Sesi disimpan sementara (executor tidak bisa tulis file)"
+	end
+	if not wrote then return false, "Gagal menulis file sesi" end
+	return true, existed and ("Sesi \"" .. name .. "\" diperbarui") or ("Sesi \"" .. name .. "\" dibuat")
+end
+
+function FX.loadSession(name)
+	local s = FX.db.sessions[name]
+	if type(s) ~= "table" or type(s.features) ~= "table" then return end
+	task.spawn(function()
+		FX.waitChar()
+		local n = FX.apply(s.features, true)
+		showNotification("Sesi \"" .. name .. "\" dimuat: " .. n .. " fitur aktif")
+	end)
+end
+
+function FX.deleteSession(name)
+	FX.db.sessions[name] = nil
+	FX.dbSave()
 end
 
 local MAIN_W, MAIN_H = 380, 260
@@ -980,6 +1143,24 @@ flyGridButton.MouseButton1Click:Connect(function()
 		Fly.stop()
 	end
 end)
+
+FX.reg("Fly", function()
+	return { on = Fly.enabled, speed = Fly.speed, mode = Fly.mode }
+end, function(s)
+	if type(s) == "table" then
+		Fly.speed = math.clamp(tonumber(s.speed) or Fly.speed, Fly.minSpeed, Fly.maxSpeed)
+		Fly.mode = (s.mode == 2) and 2 or 1
+		if s.on then
+			Fly.start()
+		elseif Fly.enabled then
+			Fly.stop()
+		else
+			setFlyUI()
+		end
+	elseif Fly.enabled then
+		Fly.stop()
+	end
+end)
 end
 
 do
@@ -994,10 +1175,14 @@ track(UserInputService.JumpRequest:Connect(function()
 	end
 end))
 
-infJumpButton.MouseButton1Click:Connect(function()
+local function toggleInfJump()
 	infJumpOn = not infJumpOn
 	setActive(infJumpButton, infJumpOn)
 	showNotification(infJumpOn and "Inf Jump: ON" or "Inf Jump: OFF")
+end
+infJumpButton.MouseButton1Click:Connect(toggleInfJump)
+FX.reg("Inf Jump", function() return infJumpOn end, function(on)
+	if (on == true) ~= infJumpOn then toggleInfJump() end
 end)
 cleanups[#cleanups + 1] = function() infJumpOn = false end
 end
@@ -1020,7 +1205,7 @@ local function stopNoClip()
 	setActive(noClipButton, false)
 end
 
-noClipButton.MouseButton1Click:Connect(function()
+local function toggleNoClip()
 	if noClipOn then
 		stopNoClip()
 		showNotification("No Clip: OFF")
@@ -1039,6 +1224,10 @@ noClipButton.MouseButton1Click:Connect(function()
 		end
 	end)
 	showNotification("No Clip: ON")
+end
+noClipButton.MouseButton1Click:Connect(toggleNoClip)
+FX.reg("No Clip", function() return noClipOn end, function(on)
+	if (on == true) ~= noClipOn then toggleNoClip() end
 end)
 
 track(player.CharacterAdded:Connect(function()
@@ -1181,6 +1370,21 @@ local function makeValueFeature(cfg)
 	-- tekan tombol fitur di menu = buka/tutup window ON/OFF-nya
 	gridButton.MouseButton1Click:Connect(function()
 		frame.Visible = not frame.Visible
+	end)
+
+	FX.reg(cfg.title, function()
+		return { on = feature.enabled, value = feature.value }
+	end, function(s)
+		if type(s) == "table" then
+			if s.value ~= nil then setValue(s.value) end
+			if s.on and not feature.enabled then
+				feature.start()
+			elseif not s.on and feature.enabled then
+				feature.stop()
+			end
+		elseif feature.enabled then
+			feature.stop()
+		end
 	end)
 
 	return feature
@@ -1509,7 +1713,7 @@ track(UserInputService.InputBegan:Connect(function(input, processed)
 end))
 
 -- tombol di grid Home = tampilkan / sembunyikan tombol Shift Lock
-slGridButton.MouseButton1Click:Connect(function()
+local function toggleShiftLockButton()
 	slShown = not slShown
 	slBtn.Visible = slShown
 	setActive(slGridButton, slShown)
@@ -1519,6 +1723,10 @@ slGridButton.MouseButton1Click:Connect(function()
 	else
 		slSetLocked(false)
 	end
+end
+slGridButton.MouseButton1Click:Connect(toggleShiftLockButton)
+FX.reg("Shift Lock", function() return slShown end, function(on)
+	if (on == true) ~= slShown then toggleShiftLockButton() end
 end)
 
 local function slForceStop()
@@ -2183,7 +2391,7 @@ local function stopBright()
 	setActive(brightButton, false)
 end
 
-brightButton.MouseButton1Click:Connect(function()
+local function toggleBright()
 	if brightOn then
 		stopBright()
 		showNotification("Brightness: OFF")
@@ -2202,6 +2410,10 @@ brightButton.MouseButton1Click:Connect(function()
 	end)
 	setActive(brightButton, true)
 	showNotification("Brightness: ON")
+end
+brightButton.MouseButton1Click:Connect(toggleBright)
+FX.reg("Brightness", function() return brightOn end, function(on)
+	if (on == true) ~= brightOn then toggleBright() end
 end)
 cleanups[#cleanups + 1] = stopBright
 end
@@ -2816,7 +3028,7 @@ local function stopLag()
 	setActive(lagButton, false)
 end
 
-lagButton.MouseButton1Click:Connect(function()
+local function toggleLag()
 	if lagOn then
 		stopLag()
 		showNotification("Reduce Lag: OFF")
@@ -2851,6 +3063,10 @@ lagButton.MouseButton1Click:Connect(function()
 
 	setActive(lagButton, true)
 	showNotification("Reduce Lag: ON")
+end
+lagButton.MouseButton1Click:Connect(toggleLag)
+FX.reg("Reduce Lag", function() return lagOn end, function(on)
+	if (on == true) ~= lagOn then toggleLag() end
 end)
 cleanups[#cleanups + 1] = stopLag
 end
@@ -3172,7 +3388,7 @@ local function stopAfk()
 	setActive(afkButton, false)
 end
 
-afkButton.MouseButton1Click:Connect(function()
+local function toggleAfk()
 	if afkOn then
 		stopAfk()
 		showNotification("Anti AFK: OFF")
@@ -3208,6 +3424,10 @@ afkButton.MouseButton1Click:Connect(function()
 
 	setActive(afkButton, true)
 	showNotification("Anti AFK: ON")
+end
+afkButton.MouseButton1Click:Connect(toggleAfk)
+FX.reg("Anti AFK", function() return afkOn end, function(on)
+	if (on == true) ~= afkOn then toggleAfk() end
 end)
 cleanups[#cleanups + 1] = stopAfk
 end
@@ -3302,6 +3522,12 @@ local function makeToggleButton(text, order, startFn, stopFn)
 	btn.MouseButton1Click:Connect(function()
 		if t.on then t.stop() else t.start() end
 	end)
+	-- View / Follow butuh target player, jadi tidak ikut disimpan
+	if text ~= "View" and text ~= "Follow" then
+		FX.reg(text, function() return t.on end, function(on)
+			if on == true then t.start() else t.stop() end
+		end)
+	end
 	return t
 end
 
@@ -3876,6 +4102,251 @@ autoQteButton.MouseButton1Click:Connect(function()
 	end
 end)
 
+FX.reg("Auto Skill Check", function() return autoQteOn end, function(on)
+	if on == true then startAutoQte() elseif autoQteOn then stopAutoQte() end
+end)
+
+-- ===================== SESI & AUTO SAVE (UI, Exploit) =====================
+local sesiButton = addFeatureButton("Sesi", 25, exploitGrid)
+
+local sesiFrame = make("Frame", {
+	Size = UDim2.new(0, 260, 0, 296),
+	AnchorPoint = Vector2.new(1, 0.5),
+	Position = UDim2.new(1, -12, 0.5, 0),
+	BackgroundColor3 = COLORS.main,
+	Active = true,
+	Draggable = true,
+	Visible = false,
+	ZIndex = 5,
+}, screenGui)
+corner(sesiFrame, 8)
+frameStroke(sesiFrame)
+
+local sesiTitle = make("TextLabel", {
+	Size = UDim2.new(1, 0, 0, 30),
+	BackgroundColor3 = COLORS.bar,
+	TextColor3 = COLORS.text,
+	Font = Enum.Font.SourceSansBold,
+	TextSize = 16,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "  Sesi & Auto Save",
+	ZIndex = 5,
+}, sesiFrame)
+corner(sesiTitle, 8)
+
+local sesiClose = make("TextButton", {
+	Size = UDim2.new(0, 26, 0, 22),
+	Position = UDim2.new(1, -32, 0, 4),
+	BackgroundColor3 = COLORS.red,
+	Text = "X",
+	TextColor3 = COLORS.text,
+	Font = Enum.Font.SourceSansBold,
+	TextSize = 16,
+	ZIndex = 6,
+}, sesiTitle)
+corner(sesiClose, 6)
+
+local function sesiBtn(text, color, x, y, w, h)
+	local b = make("TextButton", {
+		Size = UDim2.new(0, w, 0, h),
+		Position = UDim2.new(0, x, 0, y),
+		BackgroundColor3 = color,
+		Text = text,
+		TextColor3 = COLORS.text,
+		Font = Enum.Font.SourceSansBold,
+		TextSize = 15,
+		ZIndex = 6,
+	}, sesiFrame)
+	corner(b, 8)
+	return b
+end
+
+local autoSaveBtn = sesiBtn("", COLORS.blue, 10, 38, 118, 30)
+local autoLoadBtn = sesiBtn("", COLORS.blue, 132, 38, 118, 30)
+
+local function refreshSesiToggles()
+	local st = FX.db.settings
+	autoSaveBtn.Text = "Auto Save: " .. (st.autoSave and "ON" or "OFF")
+	autoSaveBtn.BackgroundColor3 = st.autoSave and COLORS.green or COLORS.blue
+	autoLoadBtn.Text = "Auto Load: " .. (st.autoLoad and "ON" or "OFF")
+	autoLoadBtn.BackgroundColor3 = st.autoLoad and COLORS.green or COLORS.blue
+end
+autoSaveBtn.MouseButton1Click:Connect(function()
+	FX.db.settings.autoSave = not FX.db.settings.autoSave
+	FX.dbSave()
+	refreshSesiToggles()
+end)
+autoLoadBtn.MouseButton1Click:Connect(function()
+	FX.db.settings.autoLoad = not FX.db.settings.autoLoad
+	FX.dbSave()
+	refreshSesiToggles()
+end)
+
+local sesiNameBox = make("TextBox", {
+	Size = UDim2.new(0, 160, 0, 30),
+	Position = UDim2.new(0, 10, 0, 74),
+	BackgroundColor3 = COLORS.button,
+	TextColor3 = COLORS.text,
+	PlaceholderText = "Nama sesi baru",
+	PlaceholderColor3 = Color3.fromRGB(150, 150, 150),
+	Text = "",
+	ClearTextOnFocus = false,
+	Font = Enum.Font.SourceSansBold,
+	TextSize = 15,
+	ZIndex = 6,
+}, sesiFrame)
+corner(sesiNameBox, 8)
+local sesiSaveBtn = sesiBtn("Simpan", COLORS.green, 176, 74, 74, 30)
+
+make("TextLabel", {
+	Size = UDim2.new(1, -20, 0, 18),
+	Position = UDim2.new(0, 10, 0, 110),
+	BackgroundTransparency = 1,
+	TextColor3 = Color3.fromRGB(190, 190, 190),
+	Font = Enum.Font.SourceSansBold,
+	TextSize = 14,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "Sesi tersimpan (Load = jalankan fiturnya)",
+	ZIndex = 6,
+}, sesiFrame)
+
+local sesiList = make("ScrollingFrame", {
+	Size = UDim2.new(0, 240, 0, 132),
+	Position = UDim2.new(0, 10, 0, 132),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	ScrollBarThickness = 4,
+	ScrollBarImageColor3 = COLORS.purpleBorder,
+	CanvasSize = UDim2.new(0, 0, 0, 0),
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	ScrollingDirection = Enum.ScrollingDirection.Y,
+	ZIndex = 6,
+}, sesiFrame)
+make("UIListLayout", {
+	Padding = UDim.new(0, 6),
+	SortOrder = Enum.SortOrder.LayoutOrder,
+}, sesiList)
+
+local sesiEmpty = make("TextLabel", {
+	Size = UDim2.new(1, 0, 0, 40),
+	Position = UDim2.new(0, 0, 0, 40),
+	BackgroundTransparency = 1,
+	TextColor3 = Color3.fromRGB(150, 150, 170),
+	Font = Enum.Font.SourceSans,
+	TextSize = 14,
+	Text = "Belum ada sesi.\nNyalakan fitur, ketik nama, lalu Simpan.",
+	ZIndex = 6,
+}, sesiFrame)
+sesiEmpty.Position = UDim2.new(0, 10, 0, 160)
+sesiEmpty.Size = UDim2.new(0, 240, 0, 40)
+
+make("TextLabel", {
+	Size = UDim2.new(1, -20, 0, 20),
+	Position = UDim2.new(0, 10, 1, -24),
+	BackgroundTransparency = 1,
+	TextColor3 = FX.canFile and Color3.fromRGB(150, 150, 170) or COLORS.redSoft,
+	Font = Enum.Font.SourceSans,
+	TextSize = 13,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = FX.canFile and ("Auto-save per game  •  ID: " .. FX.gameKey) or "Executor tidak mendukung simpan file",
+	ZIndex = 6,
+}, sesiFrame)
+
+local function refreshSesiList()
+	for _, c in ipairs(sesiList:GetChildren()) do
+		if c:IsA("Frame") then c:Destroy() end
+	end
+	local names = FX.sessionNames()
+	sesiEmpty.Visible = (#names == 0)
+	for i, name in ipairs(names) do
+		local row = make("Frame", {
+			Size = UDim2.new(1, -6, 0, 34),
+			BackgroundColor3 = COLORS.panel,
+			LayoutOrder = i,
+			ZIndex = 6,
+		}, sesiList)
+		corner(row, 8)
+		make("TextLabel", {
+			Size = UDim2.new(1, -114, 1, 0),
+			Position = UDim2.new(0, 8, 0, 0),
+			BackgroundTransparency = 1,
+			TextColor3 = COLORS.text,
+			Font = Enum.Font.SourceSansBold,
+			TextSize = 15,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			Text = name,
+			ZIndex = 7,
+		}, row)
+		local load = make("TextButton", {
+			Size = UDim2.new(0, 48, 0, 24),
+			Position = UDim2.new(1, -106, 0, 5),
+			BackgroundColor3 = COLORS.green,
+			Text = "Load",
+			TextColor3 = COLORS.text,
+			Font = Enum.Font.SourceSansBold,
+			TextSize = 14,
+			ZIndex = 7,
+		}, row)
+		corner(load, 6)
+		local del = make("TextButton", {
+			Size = UDim2.new(0, 48, 0, 24),
+			Position = UDim2.new(1, -54, 0, 5),
+			BackgroundColor3 = COLORS.red,
+			Text = "Hapus",
+			TextColor3 = COLORS.text,
+			Font = Enum.Font.SourceSansBold,
+			TextSize = 14,
+			ZIndex = 7,
+		}, row)
+		corner(del, 6)
+
+		load.MouseButton1Click:Connect(function()
+			FX.loadSession(name)
+		end)
+		local armed = false
+		del.MouseButton1Click:Connect(function()
+			if not armed then
+				armed = true
+				del.Text = "Yakin?"
+				task.delay(2, function()
+					if armed and del.Parent then
+						armed = false
+						del.Text = "Hapus"
+					end
+				end)
+				return
+			end
+			FX.deleteSession(name)
+			refreshSesiList()
+		end)
+	end
+end
+
+sesiSaveBtn.MouseButton1Click:Connect(function()
+	local ok, msg = FX.saveSession(sesiNameBox.Text)
+	showNotification(msg)
+	if ok then
+		sesiNameBox.Text = ""
+		refreshSesiList()
+	end
+end)
+
+sesiButton.MouseButton1Click:Connect(function()
+	sesiFrame.Visible = not sesiFrame.Visible
+	setActive(sesiButton, sesiFrame.Visible)
+	if sesiFrame.Visible then
+		refreshSesiToggles()
+		refreshSesiList()
+	end
+end)
+sesiClose.MouseButton1Click:Connect(function()
+	sesiFrame.Visible = false
+	setActive(sesiButton, false)
+end)
+refreshSesiToggles()
+refreshSesiList()
+
 cleanups[#cleanups + 1] = stopAutoQte
 cleanups[#cleanups + 1] = WallToggle.stop
 end
@@ -4097,6 +4568,9 @@ end)
 end
 
 local function destroyAll()
+	-- simpan state terakhir, lalu bekukan: fitur yang dimatikan karena menu di-close TIDAK ikut tersimpan sebagai OFF
+	pcall(FX.autoSave)
+	FX.frozen = true
 	pcall(function() Fly.stop() end)
 	for i = #cleanups, 1, -1 do
 		pcall(cleanups[i])
@@ -4388,6 +4862,7 @@ task.spawn(function()
 		task.delay(3, function()
 			if sndTing then sndTing:Destroy() end
 		end)
+		FX.start()
 	end)
 
 	if not ok then
@@ -4396,5 +4871,7 @@ task.spawn(function()
 		if spinConn then spinConn:Disconnect() spinConn = nil end
 		if blur then pcall(function() blur:Destroy() end) end
 		if mainFrame.Parent and not menuOpen then openMenu() end
+		FX.start()
 	end
 end)
+task.delay(20, function() FX.start() end) -- cadangan kalau intro macet
