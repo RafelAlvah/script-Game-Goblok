@@ -500,20 +500,20 @@ local function hideLauncher()
 	end)
 end
 
-local function openMenu()
+local function openMenu(soft)
 	if menuOpen then return end
 	menuOpen = true
 	animToken += 1
 	local token = animToken
 
 	hideLauncher()
-	mainScale.Scale = 0.82
-	menuCover.BackgroundTransparency = 0
+	mainScale.Scale = soft and 0.95 or 0.86
+	menuCover.BackgroundTransparency = soft and 0.35 or 0
 	menuCover.Visible = true
 	mainFrame.Visible = true
 
-	tw(mainScale, 0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out, { Scale = 1 })
-	local fade = tw(menuCover, 0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { BackgroundTransparency = 1 })
+	tw(mainScale, 0.65, Enum.EasingStyle.Quint, Enum.EasingDirection.Out, { Scale = 1 })
+	local fade = tw(menuCover, 0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { BackgroundTransparency = 1 })
 	fade.Completed:Connect(function()
 		if token == animToken then menuCover.Visible = false end
 	end)
@@ -529,7 +529,7 @@ local function closeMenu()
 	menuCover.BackgroundTransparency = 1
 	menuCover.Visible = true
 	tw(menuCover, 0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.In, { BackgroundTransparency = 0 })
-	local shrink = tw(mainScale, 0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.In, { Scale = 0.6 })
+	local shrink = tw(mainScale, 0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.In, { Scale = 0.6 })
 	shrink.Completed:Connect(function()
 		if token ~= animToken then return end
 		mainFrame.Visible = false
@@ -3966,81 +3966,264 @@ env.__NexCoreCleanup = destroyAll
 closeButton.MouseButton1Click:Connect(destroyAll)
 
 -- ===================== INTRO / LOADING ANIMATION =====================
+-- Suara: taruh file sendiri di folder workspace "NexCore/intro.mp3" (executor yang
+-- mendukung isfile + getcustomasset) untuk mengganti suara bawaan.
+local INTRO_SOUND = true
+
 task.spawn(function()
+	local Lighting = game:GetService("Lighting")
+	local ContentProvider = game:GetService("ContentProvider")
+	local blur, spinConn
+
 	local ok, err = pcall(function()
+		-- ---------- suara ----------
+		local function loadSound(candidates, props)
+			for _, id in ipairs(candidates) do
+				local s = Instance.new("Sound")
+				s.SoundId = id
+				for k, v in pairs(props) do s[k] = v end
+				s.Parent = screenGui
+				pcall(function() ContentProvider:PreloadAsync({ s }) end)
+				if s.IsLoaded and s.TimeLength > 0 then return s end
+				s:Destroy()
+			end
+			return nil
+		end
+
+		local customId
+		pcall(function()
+			if isfile and getcustomasset and isfile("NexCore/intro.mp3") then
+				customId = getcustomasset("NexCore/intro.mp3")
+			end
+		end)
+
+		local sndCustom, sndBoom, sndTing
+		if INTRO_SOUND then
+			if customId then
+				sndCustom = loadSound({ customId }, { Volume = 1 })
+			end
+			if not sndCustom then
+				-- "dung" berat di awal + "ting" lonceng di akhir
+				sndBoom = loadSound({
+					"rbxasset://sounds/impact_explosion_03.mp3",
+					"rbxasset://sounds/impact_water.mp3",
+					"rbxasset://sounds/uuhhh.mp3",
+				}, { Volume = 1.2, PlaybackSpeed = 0.55 })
+				sndTing = loadSound({
+					"rbxasset://sounds/electronicpingshort.wav",
+					"rbxasset://sounds/switch.wav",
+					"rbxasset://sounds/snap.mp3",
+				}, { Volume = 1, PlaybackSpeed = 1 })
+			end
+		end
+
+		local function playTing()
+			if not sndTing then return end
+			-- dua nada beruntun biar kerasa kayak "ceng-teng"
+			sndTing.PlaybackSpeed = 1
+			sndTing:Play()
+			task.delay(0.14, function()
+				if sndTing and sndTing.Parent then
+					local s2 = sndTing:Clone()
+					s2.PlaybackSpeed = 1.5
+					s2.Parent = screenGui
+					s2:Play()
+					task.delay(2, function() s2:Destroy() end)
+				end
+			end)
+		end
+
+		-- ---------- latar: blur + gelap ----------
+		blur = Instance.new("BlurEffect")
+		blur.Size = 0
+		blur.Parent = Lighting
+		cleanups[#cleanups + 1] = function()
+			if blur then blur:Destroy() blur = nil end
+		end
+
+		local dim = make("Frame", {
+			Size = UDim2.new(1, 0, 1, 120),
+			Position = UDim2.new(0, 0, 0, -60),
+			BackgroundColor3 = Color3.new(0, 0, 0),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			ZIndex = 40,
+		}, screenGui)
+
+		-- ---------- kartu logo ----------
 		local group = make("CanvasGroup", {
 			Name = "NexCoreIntro",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.new(0.5, 0, 0.5, 0),
-			Size = UDim2.fromOffset(240, 124),
+			Size = UDim2.fromOffset(250, 136),
 			BackgroundColor3 = Color3.fromRGB(8, 8, 12),
 			BorderSizePixel = 0,
 			GroupTransparency = 1,
 			ZIndex = 50,
 		}, screenGui)
-		corner(group, 16)
-		make("UIStroke", {
-			Color = COLORS.purpleBorder,
-			Thickness = 1.5,
-			Transparency = 0.35,
+		corner(group, 18)
+		local ring = make("UIStroke", {
+			Color = Color3.new(1, 1, 1),
+			Thickness = 2,
 			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 		}, group)
-		local gScale = make("UIScale", { Scale = 0.6 }, group)
+		local ringGrad = make("UIGradient", {
+			Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, COLORS.purpleBorder),
+				ColorSequenceKeypoint.new(0.5, Color3.fromRGB(30, 30, 44)),
+				ColorSequenceKeypoint.new(1, COLORS.purpleBorder),
+			}),
+		}, ring)
+		local gScale = make("UIScale", { Scale = 0.7 }, group)
 
-		local title = make("TextLabel", {
-			Size = UDim2.new(1, 0, 0, 40),
-			Position = UDim2.new(0, 0, 0, 24),
+		-- huruf "NexCore" muncul satu-satu
+		local letters = make("Frame", {
+			Size = UDim2.new(1, 0, 0, 44),
+			Position = UDim2.new(0, 0, 0, 16),
 			BackgroundTransparency = 1,
-			Text = "NexCore",
-			TextColor3 = Color3.new(1, 1, 1),
-			Font = Enum.Font.GothamBold,
-			TextSize = 32,
 		}, group)
-		make("TextLabel", {
+		make("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}, letters)
+
+		local letterLabels = {}
+		local word = "NexCore"
+		for i = 1, #word do
+			local l = make("TextLabel", {
+				AutomaticSize = Enum.AutomaticSize.XY,
+				Size = UDim2.fromOffset(0, 0),
+				BackgroundTransparency = 1,
+				Text = word:sub(i, i),
+				TextColor3 = Color3.new(1, 1, 1),
+				TextTransparency = 1,
+				Font = Enum.Font.GothamBold,
+				TextSize = 14,
+				LayoutOrder = i,
+			}, letters)
+			letterLabels[i] = l
+		end
+
+		local sub = make("TextLabel", {
 			Size = UDim2.new(1, 0, 0, 18),
-			Position = UDim2.new(0, 0, 0, 64),
+			Position = UDim2.new(0, 0, 0, 60),
 			BackgroundTransparency = 1,
-			Text = "Universal",
+			Text = "U N I V E R S A L",
 			TextColor3 = COLORS.purpleBorder,
+			TextTransparency = 1,
 			Font = Enum.Font.GothamMedium,
-			TextSize = 14,
+			TextSize = 12,
 		}, group)
 
-		local track_ = make("Frame", {
-			Size = UDim2.fromOffset(170, 4),
-			Position = UDim2.new(0.5, -85, 1, -24),
-			BackgroundColor3 = Color3.fromRGB(36, 36, 52),
+		-- loading bar + status + persen
+		local barTrack = make("Frame", {
+			Size = UDim2.fromOffset(190, 4),
+			Position = UDim2.new(0.5, -95, 1, -34),
+			BackgroundColor3 = Color3.fromRGB(34, 34, 48),
 			BorderSizePixel = 0,
 		}, group)
-		corner(track_, 2)
+		corner(barTrack, 2)
 		local fill = make("Frame", {
 			Size = UDim2.new(0, 0, 1, 0),
 			BackgroundColor3 = COLORS.purple,
 			BorderSizePixel = 0,
-		}, track_)
+		}, barTrack)
 		corner(fill, 2)
+		make("UIGradient", {
+			Color = ColorSequence.new(COLORS.purple, COLORS.purpleBorder),
+		}, fill)
 
-		-- masuk: membesar + fade in
-		tw(gScale, 0.55, Enum.EasingStyle.Back, Enum.EasingDirection.Out, { Scale = 1 })
-		tw(group, 0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { GroupTransparency = 0 })
-		task.wait(0.5)
+		local status = make("TextLabel", {
+			Size = UDim2.fromOffset(130, 14),
+			Position = UDim2.new(0.5, -95, 1, -26),
+			BackgroundTransparency = 1,
+			Text = "Memuat modul...",
+			TextColor3 = Color3.fromRGB(150, 150, 170),
+			Font = Enum.Font.Gotham,
+			TextSize = 11,
+			TextXAlignment = Enum.TextXAlignment.Left,
+		}, group)
+		local pct = make("TextLabel", {
+			Size = UDim2.fromOffset(50, 14),
+			Position = UDim2.new(0.5, 45, 1, -26),
+			BackgroundTransparency = 1,
+			Text = "0%",
+			TextColor3 = Color3.fromRGB(150, 150, 170),
+			Font = Enum.Font.GothamBold,
+			TextSize = 11,
+			TextXAlignment = Enum.TextXAlignment.Right,
+		}, group)
 
-		-- loading bar
-		tw(fill, 1.1, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut, { Size = UDim2.new(1, 0, 1, 0) })
-		task.wait(1.25)
+		-- cincin gradasi berputar
+		spinConn = RunService.RenderStepped:Connect(function()
+			ringGrad.Rotation = (os.clock() * 200) % 360
+		end)
 
-		-- keluar: intro memudar, menu terbuka halus
-		tw(gScale, 0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In, { Scale = 1.15 })
-		tw(group, 0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In, { GroupTransparency = 1 })
-		task.wait(0.18)
+		-- ---------- fase 1: masuk ----------
+		if sndCustom then sndCustom:Play() elseif sndBoom then sndBoom:Play() end
+		tw(dim, 0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { BackgroundTransparency = 0.45 })
+		tw(blur, 0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { Size = 16 })
+		tw(gScale, 0.7, Enum.EasingStyle.Quint, Enum.EasingDirection.Out, { Scale = 1 })
+		tw(group, 0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { GroupTransparency = 0 })
+		task.wait(0.35)
+
+		for i, l in ipairs(letterLabels) do
+			tw(l, 0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { TextTransparency = 0 })
+			tw(l, 0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out, { TextSize = 34 })
+			task.wait(0.07)
+		end
+		tw(sub, 0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { TextTransparency = 0 })
+		task.wait(0.3)
+
+		-- ---------- fase 2: loading ----------
+		local t0, dur = os.clock(), 1.6
+		while true do
+			local a = math.min((os.clock() - t0) / dur, 1)
+			local e = a < 0.5 and 4 * a * a * a or 1 - ((-2 * a + 2) ^ 3) / 2
+			fill.Size = UDim2.new(e, 0, 1, 0)
+			pct.Text = math.floor(e * 100) .. "%"
+			status.Text = e < 0.35 and "Memuat modul..." or (e < 0.75 and "Menyiapkan UI..." or "Hampir siap...")
+			if a >= 1 then break end
+			RunService.RenderStepped:Wait()
+		end
+		status.Text = "Siap!"
+		pct.Text = "100%"
+		task.wait(0.25)
+
+		-- ---------- fase 3: kartu berubah jadi menu ----------
+		playTing()
 		introDone = true
-		openMenu()
-		task.wait(0.4)
+		tw(group, 0.65, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut, {
+			Size = UDim2.fromOffset(MAIN_W, MAIN_H),
+		})
+		task.delay(0.18, function()
+			tw(group, 0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.In, { GroupTransparency = 1 })
+		end)
+		task.delay(0.12, function()
+			openMenu(true)
+		end)
+		tw(dim, 0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut, { BackgroundTransparency = 1 })
+		tw(blur, 0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut, { Size = 0 })
+		task.wait(0.8)
+
+		if spinConn then spinConn:Disconnect() spinConn = nil end
 		group:Destroy()
+		dim:Destroy()
+		if blur then blur:Destroy() blur = nil end
+		if sndCustom then sndCustom:Destroy() end
+		if sndBoom then sndBoom:Destroy() end
+		task.delay(3, function()
+			if sndTing then sndTing:Destroy() end
+		end)
 	end)
+
 	if not ok then
 		introDone = true
 		warn("[NexCore] Intro error: " .. tostring(err))
+		if spinConn then spinConn:Disconnect() end
+		if blur then pcall(function() blur:Destroy() end) end
 		if mainFrame.Parent and not menuOpen then openMenu() end
 	end
 end)
