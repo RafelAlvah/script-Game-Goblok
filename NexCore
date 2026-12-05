@@ -1173,13 +1173,14 @@ local function makeValueFeature(cfg)
 	decBtn.MouseButton1Click:Connect(function() setValue(feature.value - cfg.step) end)
 	valueBox.FocusLost:Connect(function() setValue(valueBox.Text) end)
 
+	-- X di window cuma menutup window: fitur yang sedang ON tetap jalan
+	-- (tombol di menu tetap ungu). Semua fitur baru mati saat menu utama di-close (X).
 	closeBtn.MouseButton1Click:Connect(function()
-		feature.stop()
 		frame.Visible = false
 	end)
+	-- tekan tombol fitur di menu = buka/tutup window ON/OFF-nya
 	gridButton.MouseButton1Click:Connect(function()
 		frame.Visible = not frame.Visible
-		if not frame.Visible then feature.stop() end
 	end)
 
 	return feature
@@ -4112,22 +4113,16 @@ env.__NexCoreCleanup = destroyAll
 closeButton.MouseButton1Click:Connect(destroyAll)
 
 -- ===================== INTRO / LOADING ANIMATION =====================
--- Urutan: loading selesai -> suara dari link berbunyi -> baru UI menu muncul -> fitur-fitur muncul bertahap.
--- Suara diunduh sekali (lewat executor: request/HttpGet + writefile + getcustomasset) lalu di-cache
--- di folder workspace "NexCore/". Kalau executor tidak mendukung, otomatis pakai suara bawaan Roblox.
+-- Suara: "dung" berat (petir) saat mulai + "ting" saat menu mau muncul (bawaan Roblox).
+-- Suara dimuat di thread terpisah supaya animasi loading tidak tertahan/ngestuk.
 task.spawn(function()
 	local INTRO_SOUND = true
-	local SOUND_URL = "https://cdn.nekohime.site/file/91n8yrwa.opus"
-	local SOUND_FILE = "NexCore/intro.opus"
-	local SOUND_FILE_OGG = "NexCore/intro_opus.ogg" -- cadangan: isi sama, ekstensi .ogg (Opus dalam Ogg)
-	local SOUND_VOLUME = 1
 
 	local Lighting = game:GetService("Lighting")
 	local ContentProvider = game:GetService("ContentProvider")
 	local TextService = game:GetService("TextService")
 	local blur, spinConn
-	local introSound, sndTing
-	local soundReady = false
+	local sndBoom, sndTing
 
 	cleanups[#cleanups + 1] = function()
 		if spinConn then spinConn:Disconnect() spinConn = nil end
@@ -4135,100 +4130,43 @@ task.spawn(function()
 	end
 
 	local ok, err = pcall(function()
-		-- ---------- suara ----------
-		local function waitLoaded(s, timeout)
-			pcall(function() ContentProvider:PreloadAsync({ s }) end)
-			local t0 = os.clock()
-			while os.clock() - t0 < timeout do
-				if s.IsLoaded and s.TimeLength > 0 then return true end
-				task.wait(0.05)
+		-- ---------- suara (dimuat di background) ----------
+		local function loadSound(candidates, props)
+			for _, id in ipairs(candidates) do
+				local s = Instance.new("Sound")
+				s.SoundId = id
+				for k, v in pairs(props) do s[k] = v end
+				s.Parent = screenGui
+				pcall(function() ContentProvider:PreloadAsync({ s }) end)
+				if s.IsLoaded and s.TimeLength > 0 then return s end
+				s:Destroy()
 			end
-			return s.IsLoaded and s.TimeLength > 0
-		end
-
-		local function tryLoad(id, props)
-			local s = Instance.new("Sound")
-			s.SoundId = id
-			for k, v in pairs(props or {}) do s[k] = v end
-			s.Parent = screenGui
-			if waitLoaded(s, 2.5) then return s end
-			s:Destroy()
 			return nil
 		end
 
-		local function downloadBytes(url)
-			local body
-			local req = (syn and syn.request) or request or http_request or (http and http.request)
-			if req then
-				local okr, res = pcall(req, { Url = url, Method = "GET" })
-				if okr and type(res) == "table" and type(res.Body) == "string" and #res.Body > 0
-					and (res.StatusCode == nil or res.StatusCode == 200) then
-					body = res.Body
-				end
-			end
-			if not body then
-				local okg, res = pcall(function() return game:HttpGet(url) end)
-				if okg and type(res) == "string" and #res > 0 then body = res end
-			end
-			return body
-		end
-
-		-- unduh + siapkan suara di thread terpisah supaya loading bar tetap jalan
-		task.spawn(function()
-			pcall(function()
-				if not INTRO_SOUND then return end
-
-				if isfile and writefile and readfile and getcustomasset then
-					pcall(function()
-						if makefolder and isfolder and not isfolder("NexCore") then makefolder("NexCore") end
-					end)
-
-					-- file cache rusak / kosong -> hapus lalu unduh ulang
-					if isfile(SOUND_FILE) then
-						local okR, data = pcall(readfile, SOUND_FILE)
-						if not okR or type(data) ~= "string" or #data < 512 then
-							if delfile then pcall(delfile, SOUND_FILE) end
-						end
-					end
-					if not isfile(SOUND_FILE) then
-						local body = downloadBytes(SOUND_URL)
-						if body and #body >= 512 then pcall(writefile, SOUND_FILE, body) end
-					end
-
-					if isfile(SOUND_FILE) then
-						local paths = { SOUND_FILE }
-						if not isfile(SOUND_FILE_OGG) then
-							pcall(function() writefile(SOUND_FILE_OGG, readfile(SOUND_FILE)) end)
-						end
-						if isfile(SOUND_FILE_OGG) then paths[2] = SOUND_FILE_OGG end
-
-						for _, path in ipairs(paths) do
-							local okA, id = pcall(getcustomasset, path)
-							if okA and id then
-								introSound = tryLoad(id, { Volume = SOUND_VOLUME })
-								if introSound then break end
-							end
-						end
-					end
-				end
-
-				-- cadangan: "ting" bawaan Roblox
-				if not introSound then
-					for _, id in ipairs({
+		if INTRO_SOUND then
+			task.spawn(function()
+				pcall(function()
+					-- "dung" berat di awal
+					sndBoom = loadSound({
+						"rbxasset://sounds/impact_explosion_03.mp3",
+						"rbxasset://sounds/impact_water.mp3",
+						"rbxasset://sounds/uuhhh.mp3",
+					}, { Volume = 1.2, PlaybackSpeed = 0.55 })
+					if sndBoom then sndBoom:Play() end
+					-- "ting" lonceng buat saat menu muncul
+					sndTing = loadSound({
 						"rbxasset://sounds/electronicpingshort.wav",
 						"rbxasset://sounds/switch.wav",
 						"rbxasset://sounds/snap.mp3",
-					}) do
-						sndTing = tryLoad(id, { Volume = 1 })
-						if sndTing then break end
-					end
-				end
+					}, { Volume = 1, PlaybackSpeed = 1 })
+				end)
 			end)
-			soundReady = true
-		end)
+		end
 
-		local function playFallbackTing()
+		local function playTing()
 			if not sndTing then return end
+			-- dua nada beruntun biar kerasa kayak "ceng-teng"
 			sndTing.PlaybackSpeed = 1
 			sndTing:Play()
 			task.delay(0.14, function()
@@ -4398,60 +4336,35 @@ task.spawn(function()
 		tw(sub, 0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { TextTransparency = 0 })
 		task.wait(0.3)
 
-		-- ---------- fase 2: loading ----------
-		-- bar mengejar target dengan smoothing, jadi gerakannya mulus (bukan loncat per frame).
-		-- Bar tertahan ~92% sampai suara selesai disiapkan (maks ±6 detik).
-		local DUR = 1.6
-		local t0 = os.clock()
-		local shown, lastPct, lastStatus = 0, -1, ""
+		-- ---------- fase 2: loading (langsung jalan sampai 100%) ----------
+		local t0, dur = os.clock(), 1.5
+		local lastPct, lastStatus = -1, ""
 		while true do
-			local dt = RunService.RenderStepped:Wait()
-			local elapsed = os.clock() - t0
-			local a = math.min(elapsed / DUR, 1)
+			local a = math.min((os.clock() - t0) / dur, 1)
 			local e = a < 0.5 and 4 * a * a * a or 1 - ((-2 * a + 2) ^ 3) / 2
+			fill.Size = UDim2.new(e, 0, 1, 0)
 
-			local target
-			if elapsed >= DUR and (soundReady or elapsed > 6.5) then
-				target = 1
-			elseif elapsed >= DUR then
-				target = 0.92 + math.min((elapsed - DUR) / 5, 1) * 0.05
-			else
-				target = e * 0.92
-			end
-
-			shown = shown + (target - shown) * (1 - math.exp(-10 * dt))
-			if target == 1 and shown > 0.995 then shown = 1 end
-			fill.Size = UDim2.new(shown, 0, 1, 0)
-
-			local p = math.floor(shown * 100)
+			local p = math.floor(e * 100)
 			if p ~= lastPct then
 				lastPct = p
 				pct.Text = p .. "%"
 			end
-			local s = shown < 0.35 and "Memuat modul..." or (shown < 0.75 and "Menyiapkan UI..." or (shown < 0.995 and "Menyiapkan suara..." or "Siap!"))
+			local s = e < 0.35 and "Memuat modul..." or (e < 0.75 and "Menyiapkan UI..." or "Hampir siap...")
 			if s ~= lastStatus then
 				lastStatus = s
 				status.Text = s
 			end
-			if shown >= 1 then break end
+			if a >= 1 then break end
+			RunService.RenderStepped:Wait()
 		end
+		fill.Size = UDim2.new(1, 0, 1, 0)
+		status.Text = "Siap!"
+		pct.Text = "100%"
 		task.wait(0.2)
 
-		-- ---------- fase 3: suara dulu, baru menu muncul ----------
+		-- ---------- fase 3: "ting" + kartu berubah jadi menu ----------
+		playTing()
 		introDone = true
-		if introSound then
-			introSound:Play()
-			local tp = os.clock()
-			while not introSound.IsPlaying and os.clock() - tp < 0.6 do task.wait() end
-			local snd = introSound
-			snd.Ended:Connect(function() snd:Destroy() end)
-			task.delay(math.max(snd.TimeLength, 1) + 2, function()
-				if snd and snd.Parent then snd:Destroy() end
-			end)
-			task.wait(0.15) -- jeda singkat: suara terdengar dulu, baru UI keluar
-		else
-			playFallbackTing()
-		end
 
 		-- kartu logo melebur jadi menu
 		tw(group, 0.6, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut, {
@@ -4471,6 +4384,7 @@ task.spawn(function()
 		group:Destroy()
 		dim:Destroy()
 		if blur then blur:Destroy() blur = nil end
+		if sndBoom then sndBoom:Destroy() end
 		task.delay(3, function()
 			if sndTing then sndTing:Destroy() end
 		end)
