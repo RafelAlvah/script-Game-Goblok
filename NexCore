@@ -55,6 +55,55 @@ local function corner(obj, radius)
 	return make("UICorner", { CornerRadius = UDim.new(0, radius or 8) }, obj)
 end
 
+-- ===================== HELPER ANIMASI =====================
+local function tw(obj, t, style, dir, props)
+	local tween = TweenService:Create(obj, TweenInfo.new(t, style, dir), props)
+	tween:Play()
+	return tween
+end
+
+local FX = { page = "home", pages = {} }
+
+function FX.scale(btn)
+	local s = btn:FindFirstChild("FxScale")
+	if not s then
+		s = make("UIScale", { Name = "FxScale", Scale = 1 }, btn)
+	end
+	return s
+end
+
+-- tombol fitur muncul satu-satu (fade + pop kecil)
+function FX.stagger(root, startDelay, step)
+	if not root then return end
+	startDelay = startDelay or 0
+	step = step or 0.04
+	local list = {}
+	for _, d in ipairs(root:GetDescendants()) do
+		if d:IsA("GuiButton") and d:GetAttribute("stroke") then
+			list[#list + 1] = d
+		end
+	end
+	for i, btn in ipairs(list) do
+		if btn:GetAttribute("baseBg") == nil then
+			btn:SetAttribute("baseBg", btn.BackgroundTransparency)
+			btn:SetAttribute("baseTx", btn.TextTransparency)
+		end
+		local baseBg, baseTx = btn:GetAttribute("baseBg"), btn:GetAttribute("baseTx")
+		local fx = FX.scale(btn)
+		btn.BackgroundTransparency = 1
+		btn.TextTransparency = 1
+		fx.Scale = 0.85
+		task.delay(startDelay + math.min(i - 1, 14) * step, function()
+			if not btn.Parent then return end
+			tw(btn, 0.4, Enum.EasingStyle.Quint, Enum.EasingDirection.Out, {
+				BackgroundTransparency = baseBg,
+				TextTransparency = baseTx,
+			})
+			tw(fx, 0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out, { Scale = 1 })
+		end)
+	end
+end
+
 local COLORS = {
 	main = Color3.fromRGB(20, 20, 28),
 	bar = Color3.fromRGB(28, 28, 40),
@@ -110,15 +159,31 @@ local notification = make("TextLabel", {
 corner(notification, 8)
 
 local notifToken = 0
+local NOTIF_SHOWN = UDim2.new(1, -10, 1, -10)
+local NOTIF_HIDDEN = UDim2.new(1, -10, 1, 8)
 local function showNotification(text)
 	notifToken += 1
 	local token = notifToken
 	notification.Text = text
-	notification.Visible = true
+	if not notification.Visible then
+		notification.Position = NOTIF_HIDDEN
+		notification.BackgroundTransparency = 1
+		notification.TextTransparency = 1
+		notification.Visible = true
+	end
+	tw(notification, 0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out, {
+		Position = NOTIF_SHOWN, BackgroundTransparency = 0, TextTransparency = 0,
+	})
 	task.delay(3, function()
-		if token == notifToken then
-			notification.Visible = false
-		end
+		if token ~= notifToken then return end
+		local t = tw(notification, 0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In, {
+			Position = NOTIF_HIDDEN, BackgroundTransparency = 1, TextTransparency = 1,
+		})
+		t.Completed:Connect(function(state)
+			if token == notifToken and state == Enum.PlaybackState.Completed then
+				notification.Visible = false
+			end
+		end)
 	end)
 end
 
@@ -126,10 +191,10 @@ local MAIN_W, MAIN_H = 380, 260
 
 local mainFrame = make("Frame", {
 	Size = UDim2.new(0, MAIN_W, 0, MAIN_H),
-	Position = UDim2.new(0.5, -MAIN_W / 2, 0.5, -MAIN_H / 2),
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0.5, 0, 0.5, 0),
 	BackgroundColor3 = COLORS.main,
 	Active = true,
-	Draggable = true,
 	Visible = false,
 }, screenGui)
 corner(mainFrame, 10)
@@ -372,24 +437,40 @@ local sideButtons = {
 	about = aboutButton,
 }
 
-local function showPage(name)
-	homePage.Visible = (name == "home")
-	eyePage.Visible = (name == "eye")
-	serverPage.Visible = (name == "server")
-	exploitPage.Visible = (name == "exploit")
-	aboutPage.Visible = (name == "about")
+FX.pages = {
+	home = homePage,
+	eye = eyePage,
+	server = serverPage,
+	exploit = exploitPage,
+	about = aboutPage,
+}
+
+local function showPage(name, animate)
+	if animate and name == FX.page then return end
+	FX.page = name
+	for key, page in pairs(FX.pages) do
+		page.Visible = (key == name)
+	end
 	for key, btn in pairs(sideButtons) do
 		local active = (key == name)
-		btn.BackgroundColor3 = active and COLORS.buttonActive or COLORS.button
+		tw(btn, 0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, {
+			BackgroundColor3 = active and COLORS.buttonActive or COLORS.button,
+		})
 		local st = btn:FindFirstChildOfClass("UIStroke")
 		if st then st.Enabled = active end
 	end
+	if animate then
+		local page = FX.pages[name]
+		page.Position = UDim2.fromOffset(12, 0)
+		tw(page, 0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.Out, { Position = UDim2.fromOffset(0, 0) })
+		FX.stagger(page, 0.03, 0.03)
+	end
 end
-homeButton.MouseButton1Click:Connect(function() showPage("home") end)
-eyeButton.MouseButton1Click:Connect(function() showPage("eye") end)
-serverButton.MouseButton1Click:Connect(function() showPage("server") end)
-exploitButton.MouseButton1Click:Connect(function() showPage("exploit") end)
-aboutButton.MouseButton1Click:Connect(function() showPage("about") end)
+homeButton.MouseButton1Click:Connect(function() showPage("home", true) end)
+eyeButton.MouseButton1Click:Connect(function() showPage("eye", true) end)
+serverButton.MouseButton1Click:Connect(function() showPage("server", true) end)
+exploitButton.MouseButton1Click:Connect(function() showPage("exploit", true) end)
+aboutButton.MouseButton1Click:Connect(function() showPage("about", true) end)
 showPage("home")
 
 local function addFeatureButton(text, order, parent)
@@ -413,11 +494,23 @@ local function addFeatureButton(text, order, parent)
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 	}, b)
 	b:SetAttribute("stroke", true)
+
+	local fx = FX.scale(b)
+	local function release()
+		tw(fx, 0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out, { Scale = 1 })
+	end
+	b.MouseButton1Down:Connect(function()
+		tw(fx, 0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { Scale = 0.94 })
+	end)
+	b.MouseButton1Up:Connect(release)
+	b.MouseLeave:Connect(release)
 	return b, stroke
 end
 
 local function setActive(btn, on)
-	btn.BackgroundColor3 = on and COLORS.purple or COLORS.button
+	tw(btn, 0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, {
+		BackgroundColor3 = on and COLORS.purple or COLORS.button,
+	})
 	local stroke = btn:FindFirstChildOfClass("UIStroke")
 	if stroke then stroke.Enabled = on end
 end
@@ -425,11 +518,6 @@ end
 local flyGridButton = addFeatureButton("Fly", 1)
 
 -- ===================== ANIMASI MENU + LAUNCHER =====================
-local function tw(obj, t, style, dir, props)
-	local tween = TweenService:Create(obj, TweenInfo.new(t, style, dir), props)
-	tween:Play()
-	return tween
-end
 
 local mainScale = make("UIScale", { Scale = 1 }, mainFrame)
 
@@ -479,18 +567,17 @@ local menuOpen = false
 local animToken = 0
 local launcherMoved = false
 
-local function showLauncher()
-	if not launcherMoved then
-		local rel = mainFrame.AbsolutePosition - screenGui.AbsolutePosition
+local function showLauncher(topLeft)
+	if not launcherMoved and topLeft then
 		local area = screenGui.AbsoluteSize
 		launcher.Position = UDim2.fromOffset(
-			math.clamp(rel.X, 0, math.max(0, area.X - LAUNCHER)),
-			math.clamp(rel.Y, 0, math.max(0, area.Y - LAUNCHER))
+			math.clamp(topLeft.X, 0, math.max(0, area.X - LAUNCHER)),
+			math.clamp(topLeft.Y, 0, math.max(0, area.Y - LAUNCHER))
 		)
 	end
 	launcher.Visible = true
 	launcherScale.Scale = 0.3
-	tw(launcherScale, 0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out, { Scale = 1 })
+	tw(launcherScale, 0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out, { Scale = 1 })
 end
 
 local function hideLauncher()
@@ -507,16 +594,20 @@ local function openMenu(soft)
 	local token = animToken
 
 	hideLauncher()
-	mainScale.Scale = soft and 0.95 or 0.86
-	menuCover.BackgroundTransparency = soft and 0.35 or 0
+	mainScale.Scale = soft and 0.92 or 0.86
+	menuCover.BackgroundTransparency = soft and 0.25 or 0
 	menuCover.Visible = true
 	mainFrame.Visible = true
 
-	tw(mainScale, 0.65, Enum.EasingStyle.Quint, Enum.EasingDirection.Out, { Scale = 1 })
-	local fade = tw(menuCover, 0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { BackgroundTransparency = 1 })
+	-- 1) panel menu muncul dulu (skala dari tengah + cover memudar)
+	tw(mainScale, 0.6, Enum.EasingStyle.Quint, Enum.EasingDirection.Out, { Scale = 1 })
+	local fade = tw(menuCover, 0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { BackgroundTransparency = 1 })
 	fade.Completed:Connect(function()
 		if token == animToken then menuCover.Visible = false end
 	end)
+
+	-- 2) setelah panel kelihatan, fitur-fiturnya muncul bertahap
+	FX.stagger(FX.pages[FX.page], 0.22, 0.04)
 end
 
 local function closeMenu()
@@ -526,16 +617,20 @@ local function closeMenu()
 	local token = animToken
 	notification.Visible = false
 
+	-- posisi launcher dihitung dari tengah menu (tetap walau UIScale berubah)
+	local center = mainFrame.AbsolutePosition + mainFrame.AbsoluteSize / 2 - screenGui.AbsolutePosition
+	local topLeft = center - Vector2.new(MAIN_W, MAIN_H) / 2
+
 	menuCover.BackgroundTransparency = 1
 	menuCover.Visible = true
 	tw(menuCover, 0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.In, { BackgroundTransparency = 0 })
-	local shrink = tw(mainScale, 0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.In, { Scale = 0.6 })
+	local shrink = tw(mainScale, 0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.In, { Scale = 0.7 })
 	shrink.Completed:Connect(function()
 		if token ~= animToken then return end
 		mainFrame.Visible = false
 		menuCover.Visible = false
 		mainScale.Scale = 1
-		showLauncher()
+		showLauncher(topLeft)
 	end)
 end
 
@@ -585,6 +680,57 @@ do
 		local wasTap = not moved
 		pressInput = nil
 		if wasTap then openMenu() end
+	end))
+end
+
+-- drag menu utama: posisi "mengejar" jari/kursor secara halus (tanpa patah-patah)
+do
+	local dragInput, dragStart, startPos, goal
+	local DRAG_SMOOTH = 28
+
+	mainFrame.InputBegan:Connect(function(input)
+		local t = input.UserInputType
+		if t ~= Enum.UserInputType.MouseButton1 and t ~= Enum.UserInputType.Touch then return end
+		if dragInput then return end
+		dragInput = input
+		dragStart = Vector2.new(input.Position.X, input.Position.Y)
+		startPos = mainFrame.Position
+		goal = startPos
+	end)
+
+	track(UserInputService.InputChanged:Connect(function(input)
+		if not dragInput then return end
+		local t = input.UserInputType
+		if t ~= Enum.UserInputType.MouseMovement and t ~= Enum.UserInputType.Touch then return end
+		if t == Enum.UserInputType.Touch and input ~= dragInput then return end
+		local d = Vector2.new(input.Position.X, input.Position.Y) - dragStart
+		local s = math.max(mainScale.Scale, 0.01)
+		goal = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X / s, startPos.Y.Scale, startPos.Y.Offset + d.Y / s)
+	end))
+
+	track(UserInputService.InputEnded:Connect(function(input)
+		if not dragInput then return end
+		local t = input.UserInputType
+		if t == Enum.UserInputType.Touch then
+			if input ~= dragInput then return end
+		elseif t ~= Enum.UserInputType.MouseButton1 then
+			return
+		end
+		dragInput = nil
+	end))
+
+	track(RunService.RenderStepped:Connect(function(dt)
+		if not goal then return end
+		local cur = mainFrame.Position
+		local a = 1 - math.exp(-DRAG_SMOOTH * dt)
+		local nx = cur.X.Offset + (goal.X.Offset - cur.X.Offset) * a
+		local ny = cur.Y.Offset + (goal.Y.Offset - cur.Y.Offset) * a
+		if not dragInput and math.abs(goal.X.Offset - nx) < 0.4 and math.abs(goal.Y.Offset - ny) < 0.4 then
+			mainFrame.Position = goal
+			goal = nil
+		else
+			mainFrame.Position = UDim2.new(goal.X.Scale, nx, goal.Y.Scale, ny)
+		end
 	end))
 end
 
@@ -3966,60 +4112,123 @@ env.__NexCoreCleanup = destroyAll
 closeButton.MouseButton1Click:Connect(destroyAll)
 
 -- ===================== INTRO / LOADING ANIMATION =====================
--- Suara: taruh file sendiri di folder workspace "NexCore/intro.mp3" (executor yang
--- mendukung isfile + getcustomasset) untuk mengganti suara bawaan.
-local INTRO_SOUND = true
-
+-- Urutan: loading selesai -> suara dari link berbunyi -> baru UI menu muncul -> fitur-fitur muncul bertahap.
+-- Suara diunduh sekali (lewat executor: request/HttpGet + writefile + getcustomasset) lalu di-cache
+-- di folder workspace "NexCore/". Kalau executor tidak mendukung, otomatis pakai suara bawaan Roblox.
 task.spawn(function()
+	local INTRO_SOUND = true
+	local SOUND_URL = "https://cdn.nekohime.site/file/91n8yrwa.opus"
+	local SOUND_FILE = "NexCore/intro.opus"
+	local SOUND_FILE_OGG = "NexCore/intro_opus.ogg" -- cadangan: isi sama, ekstensi .ogg (Opus dalam Ogg)
+	local SOUND_VOLUME = 1
+
 	local Lighting = game:GetService("Lighting")
 	local ContentProvider = game:GetService("ContentProvider")
+	local TextService = game:GetService("TextService")
 	local blur, spinConn
+	local introSound, sndTing
+	local soundReady = false
+
+	cleanups[#cleanups + 1] = function()
+		if spinConn then spinConn:Disconnect() spinConn = nil end
+		if blur then blur:Destroy() blur = nil end
+	end
 
 	local ok, err = pcall(function()
 		-- ---------- suara ----------
-		local function loadSound(candidates, props)
-			for _, id in ipairs(candidates) do
-				local s = Instance.new("Sound")
-				s.SoundId = id
-				for k, v in pairs(props) do s[k] = v end
-				s.Parent = screenGui
-				pcall(function() ContentProvider:PreloadAsync({ s }) end)
-				if s.IsLoaded and s.TimeLength > 0 then return s end
-				s:Destroy()
+		local function waitLoaded(s, timeout)
+			pcall(function() ContentProvider:PreloadAsync({ s }) end)
+			local t0 = os.clock()
+			while os.clock() - t0 < timeout do
+				if s.IsLoaded and s.TimeLength > 0 then return true end
+				task.wait(0.05)
 			end
+			return s.IsLoaded and s.TimeLength > 0
+		end
+
+		local function tryLoad(id, props)
+			local s = Instance.new("Sound")
+			s.SoundId = id
+			for k, v in pairs(props or {}) do s[k] = v end
+			s.Parent = screenGui
+			if waitLoaded(s, 2.5) then return s end
+			s:Destroy()
 			return nil
 		end
 
-		local customId
-		pcall(function()
-			if isfile and getcustomasset and isfile("NexCore/intro.mp3") then
-				customId = getcustomasset("NexCore/intro.mp3")
+		local function downloadBytes(url)
+			local body
+			local req = (syn and syn.request) or request or http_request or (http and http.request)
+			if req then
+				local okr, res = pcall(req, { Url = url, Method = "GET" })
+				if okr and type(res) == "table" and type(res.Body) == "string" and #res.Body > 0
+					and (res.StatusCode == nil or res.StatusCode == 200) then
+					body = res.Body
+				end
 			end
-		end)
-
-		local sndCustom, sndBoom, sndTing
-		if INTRO_SOUND then
-			if customId then
-				sndCustom = loadSound({ customId }, { Volume = 1 })
+			if not body then
+				local okg, res = pcall(function() return game:HttpGet(url) end)
+				if okg and type(res) == "string" and #res > 0 then body = res end
 			end
-			if not sndCustom then
-				-- "dung" berat di awal + "ting" lonceng di akhir
-				sndBoom = loadSound({
-					"rbxasset://sounds/impact_explosion_03.mp3",
-					"rbxasset://sounds/impact_water.mp3",
-					"rbxasset://sounds/uuhhh.mp3",
-				}, { Volume = 1.2, PlaybackSpeed = 0.55 })
-				sndTing = loadSound({
-					"rbxasset://sounds/electronicpingshort.wav",
-					"rbxasset://sounds/switch.wav",
-					"rbxasset://sounds/snap.mp3",
-				}, { Volume = 1, PlaybackSpeed = 1 })
-			end
+			return body
 		end
 
-		local function playTing()
+		-- unduh + siapkan suara di thread terpisah supaya loading bar tetap jalan
+		task.spawn(function()
+			pcall(function()
+				if not INTRO_SOUND then return end
+
+				if isfile and writefile and readfile and getcustomasset then
+					pcall(function()
+						if makefolder and isfolder and not isfolder("NexCore") then makefolder("NexCore") end
+					end)
+
+					-- file cache rusak / kosong -> hapus lalu unduh ulang
+					if isfile(SOUND_FILE) then
+						local okR, data = pcall(readfile, SOUND_FILE)
+						if not okR or type(data) ~= "string" or #data < 512 then
+							if delfile then pcall(delfile, SOUND_FILE) end
+						end
+					end
+					if not isfile(SOUND_FILE) then
+						local body = downloadBytes(SOUND_URL)
+						if body and #body >= 512 then pcall(writefile, SOUND_FILE, body) end
+					end
+
+					if isfile(SOUND_FILE) then
+						local paths = { SOUND_FILE }
+						if not isfile(SOUND_FILE_OGG) then
+							pcall(function() writefile(SOUND_FILE_OGG, readfile(SOUND_FILE)) end)
+						end
+						if isfile(SOUND_FILE_OGG) then paths[2] = SOUND_FILE_OGG end
+
+						for _, path in ipairs(paths) do
+							local okA, id = pcall(getcustomasset, path)
+							if okA and id then
+								introSound = tryLoad(id, { Volume = SOUND_VOLUME })
+								if introSound then break end
+							end
+						end
+					end
+				end
+
+				-- cadangan: "ting" bawaan Roblox
+				if not introSound then
+					for _, id in ipairs({
+						"rbxasset://sounds/electronicpingshort.wav",
+						"rbxasset://sounds/switch.wav",
+						"rbxasset://sounds/snap.mp3",
+					}) do
+						sndTing = tryLoad(id, { Volume = 1 })
+						if sndTing then break end
+					end
+				end
+			end)
+			soundReady = true
+		end)
+
+		local function playFallbackTing()
 			if not sndTing then return end
-			-- dua nada beruntun biar kerasa kayak "ceng-teng"
 			sndTing.PlaybackSpeed = 1
 			sndTing:Play()
 			task.delay(0.14, function()
@@ -4037,9 +4246,6 @@ task.spawn(function()
 		blur = Instance.new("BlurEffect")
 		blur.Size = 0
 		blur.Parent = Lighting
-		cleanups[#cleanups + 1] = function()
-			if blur then blur:Destroy() blur = nil end
-		end
 
 		local dim = make("Frame", {
 			Size = UDim2.new(1, 0, 1, 120),
@@ -4074,9 +4280,10 @@ task.spawn(function()
 				ColorSequenceKeypoint.new(1, COLORS.purpleBorder),
 			}),
 		}, ring)
-		local gScale = make("UIScale", { Scale = 0.7 }, group)
+		local gScale = make("UIScale", { Scale = 0.8 }, group)
 
-		-- huruf "NexCore" muncul satu-satu
+		-- huruf "NexCore": tiap huruf punya slot dengan ukuran tetap, jadi layout tidak
+		-- dihitung ulang tiap frame (penyebab animasi patah-patah sebelumnya)
 		local letters = make("Frame", {
 			Size = UDim2.new(1, 0, 0, 44),
 			Position = UDim2.new(0, 0, 0, 16),
@@ -4089,26 +4296,38 @@ task.spawn(function()
 			SortOrder = Enum.SortOrder.LayoutOrder,
 		}, letters)
 
-		local letterLabels = {}
+		local LETTER_SIZE = 34
+		local letterLabels, letterScales = {}, {}
 		local word = "NexCore"
 		for i = 1, #word do
-			local l = make("TextLabel", {
-				AutomaticSize = Enum.AutomaticSize.XY,
-				Size = UDim2.fromOffset(0, 0),
+			local ch = word:sub(i, i)
+			local w = 20
+			local okw, sz = pcall(function()
+				return TextService:GetTextSize(ch, LETTER_SIZE, Enum.Font.GothamBold, Vector2.new(200, 100))
+			end)
+			if okw and sz then w = math.ceil(sz.X) + 1 end
+			local slot = make("Frame", {
+				Size = UDim2.fromOffset(w, 44),
 				BackgroundTransparency = 1,
-				Text = word:sub(i, i),
+				LayoutOrder = i,
+			}, letters)
+			letterLabels[i] = make("TextLabel", {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Size = UDim2.fromScale(1, 1),
+				Position = UDim2.new(0.5, 0, 0.5, 14),
+				BackgroundTransparency = 1,
+				Text = ch,
 				TextColor3 = Color3.new(1, 1, 1),
 				TextTransparency = 1,
 				Font = Enum.Font.GothamBold,
-				TextSize = 14,
-				LayoutOrder = i,
-			}, letters)
-			letterLabels[i] = l
+				TextSize = LETTER_SIZE,
+			}, slot)
+			letterScales[i] = make("UIScale", { Scale = 0.7 }, letterLabels[i])
 		end
 
 		local sub = make("TextLabel", {
 			Size = UDim2.new(1, 0, 0, 18),
-			Position = UDim2.new(0, 0, 0, 60),
+			Position = UDim2.new(0, 0, 0, 62),
 			BackgroundTransparency = 1,
 			Text = "U N I V E R S A L",
 			TextColor3 = COLORS.purpleBorder,
@@ -4156,53 +4375,93 @@ task.spawn(function()
 			TextXAlignment = Enum.TextXAlignment.Right,
 		}, group)
 
-		-- cincin gradasi berputar
-		spinConn = RunService.RenderStepped:Connect(function()
-			ringGrad.Rotation = (os.clock() * 200) % 360
+		-- cincin gradasi berputar (berbasis dt supaya tetap halus di FPS berapa pun)
+		local ringAngle = 0
+		spinConn = RunService.RenderStepped:Connect(function(dt)
+			ringAngle = (ringAngle + dt * 200) % 360
+			ringGrad.Rotation = ringAngle
 		end)
 
 		-- ---------- fase 1: masuk ----------
-		if sndCustom then sndCustom:Play() elseif sndBoom then sndBoom:Play() end
 		tw(dim, 0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { BackgroundTransparency = 0.45 })
-		tw(blur, 0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { Size = 16 })
+		tw(blur, 0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { Size = 14 })
 		tw(gScale, 0.7, Enum.EasingStyle.Quint, Enum.EasingDirection.Out, { Scale = 1 })
 		tw(group, 0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { GroupTransparency = 0 })
 		task.wait(0.35)
 
 		for i, l in ipairs(letterLabels) do
 			tw(l, 0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { TextTransparency = 0 })
-			tw(l, 0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out, { TextSize = 34 })
+			tw(l, 0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out, { Position = UDim2.new(0.5, 0, 0.5, 0) })
+			tw(letterScales[i], 0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out, { Scale = 1 })
 			task.wait(0.07)
 		end
 		tw(sub, 0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { TextTransparency = 0 })
 		task.wait(0.3)
 
 		-- ---------- fase 2: loading ----------
-		local t0, dur = os.clock(), 1.6
+		-- bar mengejar target dengan smoothing, jadi gerakannya mulus (bukan loncat per frame).
+		-- Bar tertahan ~92% sampai suara selesai disiapkan (maks ±6 detik).
+		local DUR = 1.6
+		local t0 = os.clock()
+		local shown, lastPct, lastStatus = 0, -1, ""
 		while true do
-			local a = math.min((os.clock() - t0) / dur, 1)
+			local dt = RunService.RenderStepped:Wait()
+			local elapsed = os.clock() - t0
+			local a = math.min(elapsed / DUR, 1)
 			local e = a < 0.5 and 4 * a * a * a or 1 - ((-2 * a + 2) ^ 3) / 2
-			fill.Size = UDim2.new(e, 0, 1, 0)
-			pct.Text = math.floor(e * 100) .. "%"
-			status.Text = e < 0.35 and "Memuat modul..." or (e < 0.75 and "Menyiapkan UI..." or "Hampir siap...")
-			if a >= 1 then break end
-			RunService.RenderStepped:Wait()
-		end
-		status.Text = "Siap!"
-		pct.Text = "100%"
-		task.wait(0.25)
 
-		-- ---------- fase 3: kartu berubah jadi menu ----------
-		playTing()
+			local target
+			if elapsed >= DUR and (soundReady or elapsed > 6.5) then
+				target = 1
+			elseif elapsed >= DUR then
+				target = 0.92 + math.min((elapsed - DUR) / 5, 1) * 0.05
+			else
+				target = e * 0.92
+			end
+
+			shown = shown + (target - shown) * (1 - math.exp(-10 * dt))
+			if target == 1 and shown > 0.995 then shown = 1 end
+			fill.Size = UDim2.new(shown, 0, 1, 0)
+
+			local p = math.floor(shown * 100)
+			if p ~= lastPct then
+				lastPct = p
+				pct.Text = p .. "%"
+			end
+			local s = shown < 0.35 and "Memuat modul..." or (shown < 0.75 and "Menyiapkan UI..." or (shown < 0.995 and "Menyiapkan suara..." or "Siap!"))
+			if s ~= lastStatus then
+				lastStatus = s
+				status.Text = s
+			end
+			if shown >= 1 then break end
+		end
+		task.wait(0.2)
+
+		-- ---------- fase 3: suara dulu, baru menu muncul ----------
 		introDone = true
-		tw(group, 0.65, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut, {
+		if introSound then
+			introSound:Play()
+			local tp = os.clock()
+			while not introSound.IsPlaying and os.clock() - tp < 0.6 do task.wait() end
+			local snd = introSound
+			snd.Ended:Connect(function() snd:Destroy() end)
+			task.delay(math.max(snd.TimeLength, 1) + 2, function()
+				if snd and snd.Parent then snd:Destroy() end
+			end)
+			task.wait(0.15) -- jeda singkat: suara terdengar dulu, baru UI keluar
+		else
+			playFallbackTing()
+		end
+
+		-- kartu logo melebur jadi menu
+		tw(group, 0.6, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut, {
 			Size = UDim2.fromOffset(MAIN_W, MAIN_H),
 		})
-		task.delay(0.18, function()
-			tw(group, 0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.In, { GroupTransparency = 1 })
+		task.delay(0.16, function()
+			tw(group, 0.42, Enum.EasingStyle.Quad, Enum.EasingDirection.In, { GroupTransparency = 1 })
 		end)
-		task.delay(0.12, function()
-			openMenu(true)
+		task.delay(0.1, function()
+			openMenu(true) -- panel menu muncul, lalu fitur-fitur menyusul bertahap
 		end)
 		tw(dim, 0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut, { BackgroundTransparency = 1 })
 		tw(blur, 0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut, { Size = 0 })
@@ -4212,8 +4471,6 @@ task.spawn(function()
 		group:Destroy()
 		dim:Destroy()
 		if blur then blur:Destroy() blur = nil end
-		if sndCustom then sndCustom:Destroy() end
-		if sndBoom then sndBoom:Destroy() end
 		task.delay(3, function()
 			if sndTing then sndTing:Destroy() end
 		end)
@@ -4222,7 +4479,7 @@ task.spawn(function()
 	if not ok then
 		introDone = true
 		warn("[NexCore] Intro error: " .. tostring(err))
-		if spinConn then spinConn:Disconnect() end
+		if spinConn then spinConn:Disconnect() spinConn = nil end
 		if blur then pcall(function() blur:Destroy() end) end
 		if mainFrame.Parent and not menuOpen then openMenu() end
 	end
