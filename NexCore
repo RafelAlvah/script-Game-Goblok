@@ -1,6 +1,7 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
 
 local player = Players.LocalPlayer
 local replacedChars = setmetatable({}, { __mode = "k" })
@@ -129,8 +130,15 @@ local mainFrame = make("Frame", {
 	BackgroundColor3 = COLORS.main,
 	Active = true,
 	Draggable = true,
+	Visible = false,
 }, screenGui)
 corner(mainFrame, 10)
+
+-- failsafe: kalau intro gagal jalan, menu tetap muncul
+local introDone = false
+task.delay(15, function()
+	if not introDone and mainFrame.Parent then mainFrame.Visible = true end
+end)
 frameStroke(mainFrame)
 make("UIGradient", {
 	Color = ColorSequence.new(Color3.fromRGB(30, 30, 44), Color3.fromRGB(16, 16, 24)),
@@ -416,14 +424,169 @@ end
 
 local flyGridButton = addFeatureButton("Fly", 1)
 
-local minimized = false
-minimizeButton.MouseButton1Click:Connect(function()
-	minimized = not minimized
-	sidebar.Visible = not minimized
-	contentFrame.Visible = not minimized
+-- ===================== ANIMASI MENU + LAUNCHER =====================
+local function tw(obj, t, style, dir, props)
+	local tween = TweenService:Create(obj, TweenInfo.new(t, style, dir), props)
+	tween:Play()
+	return tween
+end
+
+local mainScale = make("UIScale", { Scale = 1 }, mainFrame)
+
+-- lapisan penutup buat efek fade (warna & gradasi sama dengan menu)
+local menuCover = make("Frame", {
+	Size = UDim2.fromScale(1, 1),
+	BackgroundColor3 = Color3.fromRGB(23, 23, 33),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	Visible = false,
+	ZIndex = 100,
+}, mainFrame)
+corner(menuCover, 10)
+make("UIGradient", {
+	Color = ColorSequence.new(Color3.fromRGB(30, 30, 44), Color3.fromRGB(16, 16, 24)),
+	Rotation = 90,
+}, menuCover)
+
+-- tombol kotak hitam "NexCore" (tampil saat menu di-minimize)
+local LAUNCHER = 62
+local launcher = make("TextButton", {
+	Name = "NexCoreLauncher",
+	Size = UDim2.fromOffset(LAUNCHER, LAUNCHER),
+	Position = UDim2.fromOffset(20, 60),
+	BackgroundColor3 = Color3.new(0, 0, 0),
+	BorderSizePixel = 0,
+	Text = "NexCore",
+	TextColor3 = Color3.new(1, 1, 1),
+	Font = Enum.Font.GothamBold,
+	TextScaled = true,
+	AutoButtonColor = false,
+	Visible = false,
+	ZIndex = 30,
+}, screenGui)
+make("UITextSizeConstraint", { MaxTextSize = 13, MinTextSize = 8 }, launcher)
+make("UIPadding", { PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4) }, launcher)
+corner(launcher, 4)
+make("UIStroke", {
+	Color = Color3.new(1, 1, 1),
+	Transparency = 0.82,
+	Thickness = 1,
+	ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+}, launcher)
+local launcherScale = make("UIScale", { Scale = 0 }, launcher)
+
+local menuOpen = false
+local animToken = 0
+local launcherMoved = false
+
+local function showLauncher()
+	if not launcherMoved then
+		local rel = mainFrame.AbsolutePosition - screenGui.AbsolutePosition
+		local area = screenGui.AbsoluteSize
+		launcher.Position = UDim2.fromOffset(
+			math.clamp(rel.X, 0, math.max(0, area.X - LAUNCHER)),
+			math.clamp(rel.Y, 0, math.max(0, area.Y - LAUNCHER))
+		)
+	end
+	launcher.Visible = true
+	launcherScale.Scale = 0.3
+	tw(launcherScale, 0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out, { Scale = 1 })
+end
+
+local function hideLauncher()
+	local t = tw(launcherScale, 0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In, { Scale = 0 })
+	t.Completed:Connect(function()
+		if menuOpen then launcher.Visible = false end
+	end)
+end
+
+local function openMenu()
+	if menuOpen then return end
+	menuOpen = true
+	animToken += 1
+	local token = animToken
+
+	hideLauncher()
+	mainScale.Scale = 0.82
+	menuCover.BackgroundTransparency = 0
+	menuCover.Visible = true
+	mainFrame.Visible = true
+
+	tw(mainScale, 0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out, { Scale = 1 })
+	local fade = tw(menuCover, 0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { BackgroundTransparency = 1 })
+	fade.Completed:Connect(function()
+		if token == animToken then menuCover.Visible = false end
+	end)
+end
+
+local function closeMenu()
+	if not menuOpen then return end
+	menuOpen = false
+	animToken += 1
+	local token = animToken
 	notification.Visible = false
-	mainFrame.Size = minimized and UDim2.new(0, MAIN_W, 0, 30) or UDim2.new(0, MAIN_W, 0, MAIN_H)
-end)
+
+	menuCover.BackgroundTransparency = 1
+	menuCover.Visible = true
+	tw(menuCover, 0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.In, { BackgroundTransparency = 0 })
+	local shrink = tw(mainScale, 0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.In, { Scale = 0.6 })
+	shrink.Completed:Connect(function()
+		if token ~= animToken then return end
+		mainFrame.Visible = false
+		menuCover.Visible = false
+		mainScale.Scale = 1
+		showLauncher()
+	end)
+end
+
+minimizeButton.MouseButton1Click:Connect(closeMenu)
+
+-- launcher: tap = buka menu, geser = pindahkan tombol
+do
+	local pressInput, pressStart, btnStart
+	local moved = false
+
+	launcher.InputBegan:Connect(function(input)
+		local t = input.UserInputType
+		if t ~= Enum.UserInputType.MouseButton1 and t ~= Enum.UserInputType.Touch then return end
+		if pressInput then return end
+		pressInput = input
+		pressStart = Vector2.new(input.Position.X, input.Position.Y)
+		btnStart = launcher.AbsolutePosition - screenGui.AbsolutePosition
+		moved = false
+	end)
+
+	track(UserInputService.InputChanged:Connect(function(input)
+		if not pressInput then return end
+		local t = input.UserInputType
+		if t ~= Enum.UserInputType.MouseMovement and t ~= Enum.UserInputType.Touch then return end
+		if t == Enum.UserInputType.Touch and input ~= pressInput then return end
+
+		local delta = Vector2.new(input.Position.X, input.Position.Y) - pressStart
+		if not moved and delta.Magnitude >= 6 then moved = true end
+		if moved then
+			launcherMoved = true
+			local area = screenGui.AbsoluteSize
+			launcher.Position = UDim2.fromOffset(
+				math.clamp(btnStart.X + delta.X, 0, math.max(0, area.X - LAUNCHER)),
+				math.clamp(btnStart.Y + delta.Y, 0, math.max(0, area.Y - LAUNCHER))
+			)
+		end
+	end))
+
+	track(UserInputService.InputEnded:Connect(function(input)
+		if not pressInput then return end
+		local t = input.UserInputType
+		if t == Enum.UserInputType.Touch then
+			if input ~= pressInput then return end
+		elseif t ~= Enum.UserInputType.MouseButton1 then
+			return
+		end
+		local wasTap = not moved
+		pressInput = nil
+		if wasTap then openMenu() end
+	end))
+end
 
 local Fly = {
 	enabled = false,
@@ -3801,3 +3964,83 @@ end
 env.__NexCoreCleanup = destroyAll
 
 closeButton.MouseButton1Click:Connect(destroyAll)
+
+-- ===================== INTRO / LOADING ANIMATION =====================
+task.spawn(function()
+	local ok, err = pcall(function()
+		local group = make("CanvasGroup", {
+			Name = "NexCoreIntro",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, 0, 0.5, 0),
+			Size = UDim2.fromOffset(240, 124),
+			BackgroundColor3 = Color3.fromRGB(8, 8, 12),
+			BorderSizePixel = 0,
+			GroupTransparency = 1,
+			ZIndex = 50,
+		}, screenGui)
+		corner(group, 16)
+		make("UIStroke", {
+			Color = COLORS.purpleBorder,
+			Thickness = 1.5,
+			Transparency = 0.35,
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		}, group)
+		local gScale = make("UIScale", { Scale = 0.6 }, group)
+
+		local title = make("TextLabel", {
+			Size = UDim2.new(1, 0, 0, 40),
+			Position = UDim2.new(0, 0, 0, 24),
+			BackgroundTransparency = 1,
+			Text = "NexCore",
+			TextColor3 = Color3.new(1, 1, 1),
+			Font = Enum.Font.GothamBold,
+			TextSize = 32,
+		}, group)
+		make("TextLabel", {
+			Size = UDim2.new(1, 0, 0, 18),
+			Position = UDim2.new(0, 0, 0, 64),
+			BackgroundTransparency = 1,
+			Text = "Universal",
+			TextColor3 = COLORS.purpleBorder,
+			Font = Enum.Font.GothamMedium,
+			TextSize = 14,
+		}, group)
+
+		local track_ = make("Frame", {
+			Size = UDim2.fromOffset(170, 4),
+			Position = UDim2.new(0.5, -85, 1, -24),
+			BackgroundColor3 = Color3.fromRGB(36, 36, 52),
+			BorderSizePixel = 0,
+		}, group)
+		corner(track_, 2)
+		local fill = make("Frame", {
+			Size = UDim2.new(0, 0, 1, 0),
+			BackgroundColor3 = COLORS.purple,
+			BorderSizePixel = 0,
+		}, track_)
+		corner(fill, 2)
+
+		-- masuk: membesar + fade in
+		tw(gScale, 0.55, Enum.EasingStyle.Back, Enum.EasingDirection.Out, { Scale = 1 })
+		tw(group, 0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { GroupTransparency = 0 })
+		task.wait(0.5)
+
+		-- loading bar
+		tw(fill, 1.1, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut, { Size = UDim2.new(1, 0, 1, 0) })
+		task.wait(1.25)
+
+		-- keluar: intro memudar, menu terbuka halus
+		tw(gScale, 0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In, { Scale = 1.15 })
+		tw(group, 0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In, { GroupTransparency = 1 })
+		task.wait(0.18)
+		introDone = true
+		openMenu()
+		task.wait(0.4)
+		group:Destroy()
+	end)
+	if not ok then
+		introDone = true
+		warn("[NexCore] Intro error: " .. tostring(err))
+		if mainFrame.Parent and not menuOpen then openMenu() end
+	end
+end)
