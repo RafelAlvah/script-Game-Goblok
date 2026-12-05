@@ -921,76 +921,6 @@ cleanups[#cleanups + 1] = SpeedFeature.stop
 cleanups[#cleanups + 1] = TpwalkFeature.stop
 end
 
--- ===================== ANTI FREEZE (Home) =====================
-do
-local afOn = false
-local afConn
-local afAccum = 0
-local lastWalk, lastJumpPower, lastJumpHeight = 16, 50, 7.2
-local afButton = addFeatureButton("Anti Freeze", 8)
-
-local function afStop()
-	afOn = false
-	if afConn then afConn:Disconnect() afConn = nil end
-	setActive(afButton, false)
-end
-
-local function afStep()
-	local _, hum = getParts()
-	if not hum or hum.Health <= 0 then return end
-
-	-- jangan bentrok sama Fly & Free Cam (dua-duanya sengaja nahan karakter)
-	if Fly.enabled then return end
-	local cam = workspace.CurrentCamera
-	if cam and cam.CameraType == Enum.CameraType.Scriptable then return end
-
-	-- WalkSpeed: kalau jadi 0 balikin ke nilai terakhir yang normal
-	if hum.WalkSpeed > 0 then
-		lastWalk = hum.WalkSpeed
-	else
-		hum.WalkSpeed = lastWalk
-	end
-
-	-- Jump: dukung JumpPower maupun JumpHeight
-	if hum.UseJumpPower then
-		if hum.JumpPower > 0 then
-			lastJumpPower = hum.JumpPower
-		else
-			hum.JumpPower = lastJumpPower
-		end
-	else
-		if hum.JumpHeight > 0 then
-			lastJumpHeight = hum.JumpHeight
-		else
-			hum.JumpHeight = lastJumpHeight
-		end
-	end
-
-	if hum.PlatformStand then
-		hum.PlatformStand = false
-	end
-end
-
-afButton.MouseButton1Click:Connect(function()
-	if afOn then
-		afStop()
-		showNotification("Anti Freeze: OFF")
-		return
-	end
-	afOn = true
-	afAccum = 0
-	afConn = RunService.Heartbeat:Connect(function(dt)
-		afAccum += dt
-		if afAccum < 0.2 then return end
-		afAccum = 0
-		pcall(afStep)
-	end)
-	setActive(afButton, true)
-	showNotification("Anti Freeze: ON")
-end)
-cleanups[#cleanups + 1] = afStop
-end
-
 -- ===================== SHIFT LOCK (Home) =====================
 do
 local SL = {
@@ -1731,6 +1661,42 @@ local function isNpcMarker(inst)
 	return inst:IsA("Humanoid") or inst:IsA("AnimationController")
 end
 
+-- kata di nama model yang pasti bukan NPC
+local NPC_BAD_NAMES = { "cloud", "awan", "door", "pintu", "gate", "sky", "skybox" }
+
+-- apakah model ini bentuknya kayak karakter (rig), bukan dekorasi animasi
+local function looksLikeNpc(model, data)
+	local lname = model.Name:lower()
+	for _, w in ipairs(NPC_BAD_NAMES) do
+		if lname:find(w, 1, true) then return false end
+	end
+
+	local motors, parts, hasHead = 0, 0, false
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("Motor6D") then
+			motors += 1
+		elseif d:IsA("BasePart") then
+			parts += 1
+			if d.Name == "Head" then hasHead = true end
+		end
+	end
+	if parts == 0 then return false end
+
+	if data.hum then
+		-- Humanoid: harus punya kepala / sendi badan
+		if not (hasHead or motors >= 2) then return false end
+	else
+		-- AnimationController: harus rig beneran (banyak Motor6D)
+		if motors < 3 then return false end
+	end
+
+	local ok, _, size = pcall(function()
+		return model:GetBoundingBox()
+	end)
+	if ok and size and math.max(size.X, size.Y, size.Z) > 40 then return false end
+	return true
+end
+
 local NpcEsp = makeValueFeature({
 	title = "NPC ESP",
 	gridParent = eyeGrid,
@@ -1793,7 +1759,30 @@ local NpcEsp = makeValueFeature({
 						or model:FindFirstChildWhichIsA("BasePart")
 					data.root = root
 				end
+				-- saring: harus rig karakter DAN terbukti bergerak (jalan / teleport)
+				local npcOk = false
 				if root then
+					if data.rig == nil or (data.rig == false and (data.checks or 0) < 3
+						and os.clock() >= (data.nextCheck or 0)) then
+						data.checks = (data.checks or 0) + 1
+						data.nextCheck = os.clock() + 3
+						data.rig = looksLikeNpc(model, data)
+					end
+					if data.rig then
+						local pos = root.Position
+						if data.lastPos then
+							data.path = (data.path or 0) + (pos - data.lastPos).Magnitude
+						end
+						data.lastPos = pos
+						if not data.moved then
+							if (data.path or 0) >= 6 or (hum and hum.MoveDirection.Magnitude > 0.1) then
+								data.moved = true
+							end
+						end
+						npcOk = data.moved == true and not (hum and hum.Health <= 0)
+					end
+				end
+				if root and npcOk then
 					local d = (root.Position - origin).Magnitude
 					if d <= radius then
 						list[#list + 1] = {
@@ -2251,6 +2240,17 @@ local function startFreecamCore()
 			if not r.Anchored then r.Anchored = true end
 			r.AssemblyLinearVelocity = Vector3.zero
 		end
+		-- setelah TP karakter nggak di-anchor lagi: kunci gerakannya supaya nggak ikut Free Cam
+		if h and not freecamAnchor then
+			if h.WalkSpeed ~= 0 then h.WalkSpeed = 0 end
+			if h.UseJumpPower then
+				if h.JumpPower ~= 0 then h.JumpPower = 0 end
+			elseif h.JumpHeight ~= 0 then
+				h.JumpHeight = 0
+			end
+			h.AutoRotate = false
+			h:Move(Vector3.zero, false)
+		end
 		if c.CameraType ~= Enum.CameraType.Scriptable then
 			c.CameraType = Enum.CameraType.Scriptable
 		end
@@ -2374,7 +2374,10 @@ freecamTp.MouseButton1Click:Connect(function()
 			pcall(function() part.Anchored = false end)
 		end
 	end
-	restoreHumanoid(hum)
+	-- karakter jatuh normal tapi TETAP DIAM: WalkSpeed/Jump tetap 0 sampai Free Cam dimatikan
+	hum.AutoRotate = false
+	hum.WalkSpeed = 0
+	if hum.UseJumpPower then hum.JumpPower = 0 else hum.JumpHeight = 0 end
 	hum.PlatformStand = false
 	hum.Sit = false
 	root.CFrame = CFrame.new(freecamCf.Position) * CFrame.Angles(0, freecamYaw, 0)
@@ -3181,6 +3184,64 @@ env.__NexCoreStopHover = function()
 	pcall(FollowToggle.stop)
 end
 cleanups[#cleanups + 1] = function() env.__NexCoreStopHover = nil end
+
+-- ===================== ANTI FREEZE (Exploit) =====================
+do
+local afConn
+local afAccum = 0
+local lastWalk, lastJumpPower, lastJumpHeight = 16, 50, 7.2
+
+local function afStep()
+	local _, hum = getParts()
+	if not hum or hum.Health <= 0 then return end
+
+	-- jangan bentrok sama Fly & Free Cam (dua-duanya sengaja nahan karakter)
+	if Fly.enabled then return end
+	local cam = workspace.CurrentCamera
+	if cam and cam.CameraType == Enum.CameraType.Scriptable then return end
+
+	-- WalkSpeed: kalau jadi 0 balikin ke nilai terakhir yang normal
+	if hum.WalkSpeed > 0 then
+		lastWalk = hum.WalkSpeed
+	else
+		hum.WalkSpeed = lastWalk
+	end
+
+	-- Jump: dukung JumpPower maupun JumpHeight
+	if hum.UseJumpPower then
+		if hum.JumpPower > 0 then
+			lastJumpPower = hum.JumpPower
+		else
+			hum.JumpPower = lastJumpPower
+		end
+	else
+		if hum.JumpHeight > 0 then
+			lastJumpHeight = hum.JumpHeight
+		else
+			hum.JumpHeight = lastJumpHeight
+		end
+	end
+
+	if hum.PlatformStand then
+		hum.PlatformStand = false
+	end
+end
+
+local AntiFreezeToggle = makeToggleButton("Anti Freeze", 21, function()
+	afAccum = 0
+	afConn = RunService.Heartbeat:Connect(function(dt)
+		afAccum += dt
+		if afAccum < 0.2 then return end
+		afAccum = 0
+		pcall(afStep)
+	end)
+	showNotification("Anti Freeze: ON")
+end, function()
+	if afConn then afConn:Disconnect() afConn = nil end
+	showNotification("Anti Freeze: OFF")
+end)
+cleanups[#cleanups + 1] = AntiFreezeToggle.stop
+end
 local autoQteOn = false
 local autoQteMode = "tap"
 local autoQteConn
